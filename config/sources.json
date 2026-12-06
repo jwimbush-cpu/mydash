@@ -8,7 +8,7 @@
       "feeds": [
         { "name": "CNBC", "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html" },
         { "name": "MarketWatch", "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories" },
-        { "name": "Yahoo Finance", "url": "https://finance.yahoo.com/news/rssindex" }
+        { "name": "Investing.com", "url": "https://www.investing.com/rss/news_25.rss" }
       ]
     },
     "tech": {
@@ -43,7 +43,8 @@
         { "name": "Rap-Up", "url": "https://www.rap-up.com/feed" },
         { "name": "Rated R&B", "url": "https://ratedrnb.com/feed/" },
         { "name": "XXL", "url": "https://www.xxlmag.com/feed/" },
-        { "name": "HipHopDX", "url": "https://hiphopdx.com/feed" }
+        { "name": "Vibe", "url": "https://www.vibe.com/feed/" },
+        { "name": "The Source", "url": "https://thesource.com/feed/" }
       ]
     }
   }
