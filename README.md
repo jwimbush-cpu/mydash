@@ -1,0 +1,63 @@
+# MyDash
+
+A personal daily dashboard that installs as an app on Windows and Android. It shows:
+
+- **Weather** for a chosen city (default Arlington, VA): current conditions, wind and gusts, 24-hour and 7-day forecast, and National Weather Service alerts.
+- **Radar and wind maps**: animated radar (RainViewer) and a live wind map (Windy).
+- **Markets**: VTI, SPY, QQQ and DIA with one-month sparklines, plus bitcoin.
+- **News**: market, tech, world and U.S. headlines.
+- **New R&B and hip-hop releases** from music news sites.
+- **New single-family homes under $450k**: one-tap searches on Realtor.com and Zillow.
+
+Everything is free and needs no accounts or API keys.
+
+## How it works
+
+It's a plain web app (HTML, CSS and JavaScript, no build step) that's also a Progressive Web App, so it can be installed like a normal app.
+
+| Data | Where it comes from | How fresh |
+| --- | --- | --- |
+| Weather, wind | [Open-Meteo](https://open-meteo.com) (NOAA and other national models), fetched by the app | Every 15 minutes while open |
+| Weather alerts | [api.weather.gov](https://www.weather.gov/documentation/services-web-api) | Every 15 minutes |
+| Radar | [RainViewer](https://www.rainviewer.com/api.html) | Every 15 minutes |
+| Wind map | [Windy](https://www.windy.com) embed | Live |
+| Bitcoin | [CoinGecko](https://www.coingecko.com/en/api) | Every 15 minutes |
+| Stocks | Yahoo Finance (Stooq as a backup), fetched by the GitHub Action | Every 30 minutes |
+| News and music | RSS feeds listed in [`config/sources.json`](config/sources.json), fetched by the GitHub Action | Every 30 minutes |
+
+News sites block browsers from reading their feeds directly, so a scheduled GitHub Action (`.github/workflows/deploy.yml`) runs `scripts/build-data.mjs` every 30 minutes. It writes `data/feed.json` and publishes the site to GitHub Pages.
+
+For live stock prices instead of 30-minute updates, add a free [Finnhub](https://finnhub.io) API key in the app's Settings. It's stored only on that device.
+
+## Setup
+
+1. Merge this code into `main`.
+2. In the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**. (GitHub Pages on a private repository needs a paid GitHub plan. On a public repository it's free.)
+3. Open **Actions → Update data and publish → Run workflow** once. The site URL appears on the run.
+
+## Install the app
+
+- **Windows**: open the site in Edge or Chrome and choose **Install MyDash** (the install icon in the address bar, or the app's **Install app** button).
+- **Android**: open the site in Chrome, tap the menu, then **Install app** (or **Add to Home screen**).
+
+The app keeps the last data it loaded, so it still opens without a connection.
+
+## Customize
+
+- **City, units and home price limit**: the app's **Settings** button. Saved on each device.
+- **Stocks and news sources**: edit [`config/sources.json`](config/sources.json).
+
+## Run it locally
+
+```sh
+node scripts/build-data.mjs data   # fetch headlines and prices into data/feed.json
+npx serve .                        # then open http://localhost:3000
+```
+
+## Files
+
+- `index.html`, `styles.css`, `app.js`: the app
+- `sw.js`, `manifest.webmanifest`, `icons/`: what makes it installable and work offline
+- `scripts/build-data.mjs`: fetches stock prices and headlines (Node 20+, no dependencies)
+- `config/sources.json`: stock symbols and news feeds
+- `vendor/leaflet/`: map library ([Leaflet](https://leafletjs.com), BSD-2-Clause)

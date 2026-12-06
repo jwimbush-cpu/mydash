@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MyDash</title>
+  <meta name="description" content="My daily dashboard: weather, markets, news, music and homes.">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="28" height="28">
+      <div>
+        <h1>MyDash</h1>
+        <p id="today" class="muted"></p>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="installBtn" class="btn" hidden>Install app</button>
+      <button id="refreshBtn" class="btn" title="Refresh everything">Refresh</button>
+      <button id="settingsBtn" class="btn" title="Settings">Settings</button>
+    </div>
+  </header>
+
+  <nav class="jump" aria-label="Sections">
+    <a href="#weather">Weather</a><a href="#radar">Radar</a><a href="#markets">Markets</a>
+    <a href="#news-markets">Market news</a><a href="#news-tech">Tech</a><a href="#news-world">World</a>
+    <a href="#news-us">U.S.</a><a href="#news-music">Music</a><a href="#homes">Homes</a>
+  </nav>
+
+  <main class="grid">
+    <section id="weather" class="card span-2">
+      <div class="card-head">
+        <h2>Weather <span id="wxPlace" class="muted"></span></h2>
+        <span id="wxUpdated" class="stamp"></span>
+      </div>
+      <div id="wxAlerts"></div>
+      <div id="wxBody" class="loading">Loading forecast…</div>
+    </section>
+
+    <section id="radar" class="card span-2">
+      <div class="card-head">
+        <h2>Radar and wind</h2>
+        <div class="seg" role="tablist">
+          <button class="seg-btn active" data-map="radar" role="tab">Radar</button>
+          <button class="seg-btn" data-map="wind" role="tab">Wind</button>
+        </div>
+      </div>
+      <div class="map-wrap">
+        <div id="radarMap" class="map"></div>
+        <iframe id="windMap" class="map" hidden title="Wind map" loading="lazy" referrerpolicy="no-referrer"></iframe>
+      </div>
+      <div class="radar-controls" id="radarControls">
+        <button id="radarPlay" class="btn small">Play</button>
+        <input id="radarSlider" type="range" min="0" max="0" value="0" aria-label="Radar time">
+        <span id="radarTime" class="stamp"></span>
+      </div>
+      <p class="fine">Radar: RainViewer. Wind: Windy.com.</p>
+    </section>
+
+    <section id="markets" class="card">
+      <div class="card-head">
+        <h2>Markets</h2>
+        <span id="mktUpdated" class="stamp"></span>
+      </div>
+      <div id="btcBox" class="quote big loading">Loading bitcoin…</div>
+      <div id="stockList" class="quotes loading">Loading stocks…</div>
+      <p id="mktNote" class="fine"></p>
+    </section>
+
+    <section id="news-markets" class="card news" data-section="markets"></section>
+    <section id="news-tech" class="card news" data-section="tech"></section>
+    <section id="news-world" class="card news" data-section="world"></section>
+    <section id="news-us" class="card news" data-section="us"></section>
+    <section id="news-music" class="card news" data-section="music"></section>
+
+    <section id="homes" class="card">
+      <div class="card-head"><h2>New homes under <span id="homesMax"></span></h2></div>
+      <p class="muted">Newest single-family listings near <strong id="homesPlace"></strong>, sorted newest first.</p>
+      <div id="homeLinks" class="link-buttons"></div>
+      <p class="fine">Listing sites don't offer a free feed, so these open the search on each site with your filters applied.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span id="feedStamp"></span>
+    <span id="offline" hidden>Offline: showing saved data</span>
+  </footer>
+
+  <dialog id="settings">
+    <form method="dialog" id="settingsForm">
+      <h2>Settings</h2>
+      <label>Location
+        <div class="row">
+          <input id="placeSearch" type="search" placeholder="Search a city, e.g. Arlington, VA" autocomplete="off">
+          <button type="button" id="useGps" class="btn small" title="Use my location">Use GPS</button>
+        </div>
+      </label>
+      <ul id="placeResults" class="results"></ul>
+      <p class="muted">Current: <strong id="currentPlace"></strong></p>
+      <div class="row">
+        <label>Temperature
+          <select id="tempUnit"><option value="fahrenheit">°F</option><option value="celsius">°C</option></select>
+        </label>
+        <label>Wind
+          <select id="windUnit"><option value="mph">mph</option><option value="kmh">km/h</option><option value="kn">knots</option></select>
+        </label>
+      </div>
+      <label>Home price limit ($)
+        <input id="homeMax" type="number" min="50000" step="10000">
+      </label>
+      <label>Finnhub API key (optional, for live stock prices)
+        <input id="finnhubKey" type="password" placeholder="Leave blank to use prices updated every 30 minutes" autocomplete="off">
+      </label>
+      <p class="fine">Settings are saved on this device only.</p>
+      <div class="row end">
+        <button value="cancel" class="btn">Cancel</button>
+        <button value="save" id="saveSettings" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="newsTpl">
+    <div class="card-head"><h2></h2><span class="stamp"></span></div>
+    <ol class="headlines"></ol>
+  </template>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

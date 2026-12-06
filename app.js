@@ -1,0 +1,394 @@
+/* MyDash: a personal daily dashboard. Plain JavaScript, no build step. */
+"use strict";
+
+// ---------- Settings ----------
+const DEFAULTS = {
+  place: { name: "Arlington, VA", lat: 38.8816, lon: -77.091, city: "Arlington", state: "VA", country: "US" },
+  tempUnit: "fahrenheit",
+  windUnit: "mph",
+  homeMax: 450000,
+  finnhubKey: "",
+};
+const STORE_KEY = "mydash.settings.v1";
+let settings = loadSettings();
+function loadSettings() {
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORE_KEY) || "{}") }; }
+  catch { return { ...DEFAULTS }; }
+}
+function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); }
+
+// ---------- Helpers ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtMoney = (n, d = 2) => n == null || isNaN(n) ? "–" : n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtTime = (d) => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function ago(d) {
+  const s = (Date.now() - new Date(d)) / 1000;
+  if (!isFinite(s)) return "";
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
+async function getJSON(url, opts = {}) {
+  const res = await fetch(url, { ...opts, signal: AbortSignal.timeout(opts.timeout || 15000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+const windLabel = () => ({ mph: "mph", kmh: "km/h", kn: "kn" }[settings.windUnit]);
+const tempLabel = () => (settings.tempUnit === "fahrenheit" ? "°F" : "°C");
+const compass = (deg) => ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"][Math.round(deg / 22.5) % 16];
+
+const WX = {
+  0: ["Clear", "☀️", "🌙"], 1: ["Mostly clear", "🌤️", "🌙"], 2: ["Partly cloudy", "⛅", "☁️"], 3: ["Overcast", "☁️", "☁️"],
+  45: ["Fog", "🌫️"], 48: ["Freezing fog", "🌫️"], 51: ["Light drizzle", "🌦️"], 53: ["Drizzle", "🌦️"], 55: ["Heavy drizzle", "🌧️"],
+  56: ["Freezing drizzle", "🌧️"], 57: ["Freezing drizzle", "🌧️"], 61: ["Light rain", "🌦️"], 63: ["Rain", "🌧️"], 65: ["Heavy rain", "🌧️"],
+  66: ["Freezing rain", "🌧️"], 67: ["Freezing rain", "🌧️"], 71: ["Light snow", "🌨️"], 73: ["Snow", "🌨️"], 75: ["Heavy snow", "❄️"],
+  77: ["Snow grains", "🌨️"], 80: ["Showers", "🌦️"], 81: ["Showers", "🌧️"], 82: ["Heavy showers", "⛈️"], 85: ["Snow showers", "🌨️"],
+  86: ["Heavy snow showers", "❄️"], 95: ["Thunderstorm", "⛈️"], 96: ["Thunderstorm, hail", "⛈️"], 99: ["Severe thunderstorm", "⛈️"],
+};
+const wxText = (c) => (WX[c] || ["–"])[0];
+const wxIcon = (c, day = 1) => { const w = WX[c] || ["", "❔"]; return (!day && w[2]) || w[1]; };
+
+// ---------- Weather ----------
+async function loadWeather() {
+  const { lat, lon, name } = settings.place;
+  $("#wxPlace").textContent = `· ${name}`;
+  const p = new URLSearchParams({
+    latitude: lat, longitude: lon, timezone: "auto", forecast_days: 7,
+    temperature_unit: settings.tempUnit, wind_speed_unit: settings.windUnit,
+    precipitation_unit: settings.tempUnit === "fahrenheit" ? "inch" : "mm",
+    current: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,pressure_msl,cloud_cover",
+    hourly: "temperature_2m,precipitation_probability,weather_code,is_day,wind_speed_10m,wind_gusts_10m",
+    daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,uv_index_max",
+  });
+  const body = $("#wxBody");
+  try {
+    const d = await getJSON(`https://api.open-meteo.com/v1/forecast?${p}`);
+    renderWeather(d);
+    $("#wxUpdated").textContent = `Updated ${fmtTime(Date.now())}`;
+    body.classList.remove("loading");
+  } catch (e) {
+    body.innerHTML = `<p class="error">Couldn't load the forecast (${esc(e.message)}). It will retry automatically.</p>`;
+  }
+  loadAlerts();
+}
+function renderWeather(d) {
+  const c = d.current, h = d.hourly, dl = d.daily, W = windLabel(), T = "°";
+  const nowIdx = Math.max(0, h.time.findIndex((t) => t >= c.time.slice(0, 13)));
+  const hours = h.time.slice(nowIdx, nowIdx + 24).map((t, i) => {
+    const k = nowIdx + i;
+    const label = i === 0 ? "Now" : new Date(t).toLocaleTimeString([], { hour: "numeric" });
+    return `<div class="hour"><div>${label}</div><div>${wxIcon(h.weather_code[k], h.is_day[k])}</div>
+      <div class="t">${Math.round(h.temperature_2m[k])}${T}</div>
+      <div class="p">${h.precipitation_probability[k] ?? 0}%</div>
+      <div class="w">💨${Math.round(h.wind_speed_10m[k])}${h.wind_gusts_10m[k] > h.wind_speed_10m[k] + 5 ? "–" + Math.round(h.wind_gusts_10m[k]) : ""}</div></div>`;
+  }).join("");
+  const days = dl.time.map((t, i) => {
+    const name = i === 0 ? "Today" : new Date(t + "T12:00").toLocaleDateString([], { weekday: "short", month: "numeric", day: "numeric" });
+    return `<tr><td>${name}</td><td>${wxIcon(dl.weather_code[i])} <span class="wx-desc">${wxText(dl.weather_code[i])}</span></td>
+      <td><b>${Math.round(dl.temperature_2m_max[i])}${T}</b> <span class="rng">${Math.round(dl.temperature_2m_min[i])}${T}</span></td>
+      <td class="rng">💨 ${Math.round(dl.wind_speed_10m_max[i])}/${Math.round(dl.wind_gusts_10m_max[i])}</td>
+      <td class="pp">${dl.precipitation_probability_max[i] ?? 0}%</td></tr>`;
+  }).join("");
+  $("#wxBody").innerHTML = `
+    <div class="wx-now">
+      <div class="wx-icon">${wxIcon(c.weather_code, c.is_day)}</div>
+      <div><div class="wx-temp">${Math.round(c.temperature_2m)}${tempLabel()}</div><div>${wxText(c.weather_code)}</div></div>
+      <div class="wx-facts">
+        <div><b>Feels like</b>${Math.round(c.apparent_temperature)}${T}</div>
+        <div><b>Wind</b><span class="wind-arrow" style="transform:rotate(${c.wind_direction_10m + 180}deg)">↑</span> ${compass(c.wind_direction_10m)} ${Math.round(c.wind_speed_10m)} ${W}</div>
+        <div><b>Gusts</b>${Math.round(c.wind_gusts_10m)} ${W}</div>
+        <div><b>Humidity</b>${c.relative_humidity_2m}%</div>
+        <div><b>High / low</b>${Math.round(dl.temperature_2m_max[0])}${T} / ${Math.round(dl.temperature_2m_min[0])}${T}</div>
+        <div><b>Rain chance</b>${dl.precipitation_probability_max[0] ?? 0}%</div>
+        <div><b>UV index</b>${Math.round(dl.uv_index_max[0] ?? 0)}</div>
+        <div><b>Sun</b>${fmtTime(dl.sunrise[0])} – ${fmtTime(dl.sunset[0])}</div>
+      </div>
+    </div>
+    <div class="hourly" aria-label="Next 24 hours: temperature, rain chance, wind ${W}">${hours}</div>
+    <table class="daily">${days}</table>
+    <p class="fine">Forecast: Open-Meteo (NOAA and other national weather models). Wind columns: speed/gusts in ${W}.</p>`;
+}
+async function loadAlerts() {
+  const box = $("#wxAlerts");
+  box.innerHTML = "";
+  if (settings.place.country && settings.place.country !== "US") return;
+  try {
+    const { lat, lon } = settings.place;
+    const d = await getJSON(`https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { accept: "application/geo+json" } });
+    box.innerHTML = (d.features || []).slice(0, 4).map(({ properties: a }) =>
+      `<details class="alert"><summary>⚠️ ${esc(a.event)} until ${a.ends || a.expires ? fmtTime(a.ends || a.expires) : "further notice"}</summary>
+       <p>${esc(a.headline || "")}</p><p>${esc(a.instruction || "")}</p></details>`).join("");
+  } catch { /* alerts are a bonus; ignore failures */ }
+}
+
+// ---------- Radar (RainViewer) and wind (Windy) ----------
+let map, radarLayers = [], radarFrames = [], radarIdx = 0, radarTimer = null;
+function initMap() {
+  const { lat, lon } = settings.place;
+  if (!map) {
+    map = L.map("radarMap", { zoomControl: true, attributionControl: true }).setView([lat, lon], 7);
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png`, {
+      maxZoom: 12, subdomains: "abcd",
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+    }).addTo(map);
+    L.circleMarker([lat, lon], { radius: 6, color: "#38bdf8", weight: 2, fillOpacity: 0.8 }).addTo(map);
+  } else {
+    map.setView([lat, lon], map.getZoom());
+    map.eachLayer((l) => l instanceof L.CircleMarker && l.setLatLng([lat, lon]));
+  }
+}
+async function loadRadar() {
+  try {
+    const d = await getJSON("https://api.rainviewer.com/public/weather-maps.json");
+    radarLayers.forEach((l) => map.removeLayer(l));
+    radarFrames = [...(d.radar?.past || []), ...(d.radar?.nowcast || [])];
+    radarLayers = radarFrames.map((f) => L.tileLayer(`${d.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, {
+      opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 10,
+      attribution: '<a href="https://www.rainviewer.com/">RainViewer</a>',
+    }).addTo(map));
+    const s = $("#radarSlider");
+    s.max = radarFrames.length - 1;
+    showFrame((d.radar?.past || []).length - 1);
+  } catch (e) {
+    $("#radarTime").textContent = `Radar unavailable (${e.message})`;
+  }
+}
+function showFrame(i) {
+  if (!radarLayers.length) return;
+  radarIdx = (i + radarLayers.length) % radarLayers.length;
+  radarLayers.forEach((l, k) => l.setOpacity(k === radarIdx ? 0.75 : 0));
+  $("#radarSlider").value = radarIdx;
+  const t = new Date(radarFrames[radarIdx].time * 1000);
+  $("#radarTime").textContent = `${fmtTime(t)}${t > Date.now() ? " (forecast)" : ""}`;
+}
+function toggleRadarPlay() {
+  if (radarTimer) { clearInterval(radarTimer); radarTimer = null; $("#radarPlay").textContent = "Play"; return; }
+  $("#radarPlay").textContent = "Pause";
+  radarTimer = setInterval(() => showFrame(radarIdx + 1), 600);
+}
+function windEmbedUrl() {
+  const { lat, lon } = settings.place;
+  const p = new URLSearchParams({
+    type: "map", location: "coordinates", lat, lon, detailLat: lat, detailLon: lon, zoom: 7,
+    overlay: "wind", product: "ecmwf", level: "surface", marker: "true", message: "true",
+    metricWind: { mph: "mph", kmh: "km/h", kn: "kt" }[settings.windUnit],
+    metricTemp: settings.tempUnit === "fahrenheit" ? "°F" : "°C",
+  });
+  return `https://embed.windy.com/embed.html?${p}`;
+}
+function switchMap(kind) {
+  document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.map === kind));
+  const wind = $("#windMap");
+  $("#radarMap").hidden = kind !== "radar";
+  $("#radarControls").hidden = kind !== "radar";
+  wind.hidden = kind !== "wind";
+  if (kind === "wind" && wind.dataset.src !== windEmbedUrl()) wind.src = wind.dataset.src = windEmbedUrl();
+  if (kind === "radar") map.invalidateSize();
+}
+
+// ---------- Shared data feed (built by the GitHub Action) ----------
+let feed = null;
+async function loadFeed() {
+  try {
+    feed = await getJSON(`data/feed.json?t=${Date.now()}`, { cache: "no-store" });
+  } catch {
+    feed = feed || null;
+  }
+  $("#feedStamp").textContent = feed ? `News and stock prices updated ${ago(feed.generatedAt)}` : "News feed not built yet. It appears after the first scheduled update.";
+  renderNews();
+  renderStocks();
+}
+function renderNews() {
+  document.querySelectorAll(".news").forEach((el) => {
+    const key = el.dataset.section, sec = feed?.sections?.[key];
+    el.replaceChildren($("#newsTpl").content.cloneNode(true));
+    $("h2", el).textContent = sec?.title || { markets: "Market news", tech: "Tech news", world: "World news", us: "U.S. news", music: "New R&B and Hip-Hop" }[key];
+    const ol = $("ol", el);
+    if (!sec?.items?.length) { ol.innerHTML = `<li class="muted">No headlines yet.</li>`; return; }
+    ol.innerHTML = sec.items.map((i) => `<li>
+      ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}
+      <div><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
+      <div class="meta">${esc(i.source)}${i.date ? " · " + ago(i.date) : ""}</div></div></li>`).join("");
+  });
+}
+
+// ---------- Markets ----------
+function sparkline(values, up) {
+  if (!values || values.length < 2) return "";
+  const min = Math.min(...values), max = Math.max(...values), w = 200, h = 28;
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - ((v - min) / (max - min || 1)) * (h - 4) - 2}`).join(" ");
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}" class="${up ? "up" : "down"}" style="stroke:var(--${up ? "up" : "down"})"/></svg>`;
+}
+function quoteHtml(q, big = false) {
+  const up = q.change >= 0, cls = up ? "up" : "down", sign = up ? "+" : "";
+  return `<div class="quote${big ? " big" : ""}">
+    <div class="sym">${esc(q.symbol)}</div>
+    <div class="px">${fmtMoney(q.price, q.price > 1000 ? 0 : 2)}</div>
+    <div class="name">${esc(q.name || "")}</div>
+    <div class="chg ${cls}">${sign}${q.change.toFixed(2)} (${sign}${q.changePct.toFixed(2)}%)${q.changeFromOpen ? " since open" : ""}</div>
+    ${sparkline(q.spark, up)}</div>`;
+}
+async function renderStocks() {
+  const list = $("#stockList");
+  let quotes = (feed?.stocks || []).map((q) => ({ ...q }));
+  let live = false;
+  if (settings.finnhubKey && quotes.length) {
+    const results = await Promise.allSettled(quotes.map((q) =>
+      getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(q.symbol)}&token=${encodeURIComponent(settings.finnhubKey)}`)));
+    results.forEach((r, i) => {
+      if (r.status === "fulfilled" && r.value?.c) {
+        Object.assign(quotes[i], { price: r.value.c, change: r.value.d, changePct: r.value.dp, time: new Date(r.value.t * 1000).toISOString(), changeFromOpen: false });
+        live = true;
+      }
+    });
+  }
+  list.classList.remove("loading");
+  list.innerHTML = quotes.length ? quotes.map((q) => quoteHtml(q)).join("") : `<p class="muted">Stock prices appear after the first scheduled update.</p>`;
+  const t = quotes.find((q) => q.time)?.time;
+  $("#mktNote").textContent = quotes.length
+    ? `${live ? "Live prices from Finnhub." : "Prices refresh about every 30 minutes (Yahoo Finance)."}${t ? " Last trade " + new Date(t).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) + "." : ""} Sparkline: last month.`
+    : "";
+}
+async function loadBitcoin() {
+  const box = $("#btcBox");
+  try {
+    const d = await getJSON("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true");
+    const b = d.bitcoin, pct = b.usd_24h_change;
+    const change = b.usd - b.usd / (1 + pct / 100);
+    box.innerHTML = quoteHtml({ symbol: "BTC", name: "Bitcoin · 24 h change", price: b.usd, change, changePct: pct, spark: feed?.bitcoin?.spark }, true);
+    $("#mktUpdated").textContent = `BTC ${fmtTime(b.last_updated_at * 1000)}`;
+  } catch {
+    if (feed?.bitcoin) box.innerHTML = quoteHtml({ ...feed.bitcoin, symbol: "BTC", name: "Bitcoin (saved price)" }, true);
+    else box.innerHTML = `<p class="error">Couldn't load the bitcoin price.</p>`;
+  }
+  box.classList.remove("loading");
+}
+
+// ---------- Homes ----------
+function renderHomes() {
+  const { city, state, name } = settings.place;
+  const max = Number(settings.homeMax) || 450000;
+  $("#homesMax").textContent = fmtMoney(max, 0);
+  $("#homesPlace").textContent = name;
+  const links = [];
+  if (city && state) {
+    const slug = `${city.replace(/\s+/g, "-")}_${state}`;
+    links.push(["Realtor.com", `https://www.realtor.com/realestateandhomes-search/${encodeURIComponent(slug)}/type-single-family-home/price-na-${max}/sby-6`]);
+    const zq = { usersSearchTerm: `${city}, ${state}`, filterState: {
+      sort: { value: "days" }, price: { max }, tow: { value: false }, mf: { value: false }, con: { value: false },
+      land: { value: false }, apa: { value: false }, manu: { value: false }, apco: { value: false } } };
+    links.push(["Zillow", `https://www.zillow.com/${city.toLowerCase().replace(/\s+/g, "-")}-${state.toLowerCase()}/?searchQueryState=${encodeURIComponent(JSON.stringify(zq))}`]);
+  }
+  $("#homeLinks").innerHTML = links.length
+    ? links.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n} <span>open ↗</span></a>`).join("")
+    : `<p class="muted">Home search links work for U.S. cities. Pick a U.S. city in Settings.</p>`;
+}
+
+// ---------- Settings dialog ----------
+const STATES = { Alabama:"AL",Alaska:"AK",Arizona:"AZ",Arkansas:"AR",California:"CA",Colorado:"CO",Connecticut:"CT",Delaware:"DE","District of Columbia":"DC",Florida:"FL",Georgia:"GA",Hawaii:"HI",Idaho:"ID",Illinois:"IL",Indiana:"IN",Iowa:"IA",Kansas:"KS",Kentucky:"KY",Louisiana:"LA",Maine:"ME",Maryland:"MD",Massachusetts:"MA",Michigan:"MI",Minnesota:"MN",Mississippi:"MS",Missouri:"MO",Montana:"MT",Nebraska:"NE",Nevada:"NV","New Hampshire":"NH","New Jersey":"NJ","New Mexico":"NM","New York":"NY","North Carolina":"NC","North Dakota":"ND",Ohio:"OH",Oklahoma:"OK",Oregon:"OR",Pennsylvania:"PA","Rhode Island":"RI","South Carolina":"SC","South Dakota":"SD",Tennessee:"TN",Texas:"TX",Utah:"UT",Vermont:"VT",Virginia:"VA",Washington:"WA","West Virginia":"WV",Wisconsin:"WI",Wyoming:"WY","Puerto Rico":"PR" };
+let pendingPlace = null, searchTimer;
+function openSettings() {
+  pendingPlace = null;
+  $("#currentPlace").textContent = settings.place.name;
+  $("#placeSearch").value = "";
+  $("#placeResults").innerHTML = "";
+  $("#tempUnit").value = settings.tempUnit;
+  $("#windUnit").value = settings.windUnit;
+  $("#homeMax").value = settings.homeMax;
+  $("#finnhubKey").value = settings.finnhubKey;
+  $("#settings").showModal();
+}
+function placeFromGeo(r) {
+  const state = r.country_code === "US" ? STATES[r.admin1] || "" : "";
+  const name = state ? `${r.name}, ${state}` : [r.name, r.admin1, r.country].filter(Boolean).join(", ");
+  return { name, lat: r.latitude, lon: r.longitude, city: r.country_code === "US" ? r.name : "", state, country: r.country_code };
+}
+async function searchPlaces(q) {
+  const ul = $("#placeResults");
+  if (q.trim().length < 2) { ul.innerHTML = ""; return; }
+  // The geocoder matches a bare place name, so drop anything after a comma and use it to rank results.
+  const [term, ...rest] = q.split(",").map((s) => s.trim());
+  const hint = rest.join(" ").toLowerCase();
+  try {
+    const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(term)}&count=10&language=en&format=json`);
+    let res = (d.results || []).map((r) => ({ r, p: placeFromGeo(r) }));
+    if (hint) res.sort((a, b) => Number(matches(b, hint)) - Number(matches(a, hint)));
+    ul.innerHTML = res.map(({ r, p }, i) => `<li><button type="button" data-i="${i}">${esc(p.name)} <span class="muted">${esc(r.country_code === "US" ? r.admin2 || "" : "")}</span></button></li>`).join("") || `<li class="muted">No matches.</li>`;
+    ul.querySelectorAll("button").forEach((b) => b.onclick = () => {
+      pendingPlace = res[b.dataset.i].p;
+      $("#currentPlace").textContent = `${pendingPlace.name} (save to apply)`;
+      ul.innerHTML = "";
+    });
+  } catch (e) { ul.innerHTML = `<li class="error">Search failed (${esc(e.message)}).</li>`; }
+}
+const matches = ({ r, p }, hint) => [p.state, r.admin1, r.country, r.country_code].some((x) => x && (x.toLowerCase() === hint || x.toLowerCase().startsWith(hint)));
+function useGps() {
+  if (!navigator.geolocation) return;
+  $("#currentPlace").textContent = "Finding you…";
+  navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+    let label = `${coords.latitude.toFixed(3)}, ${coords.longitude.toFixed(3)}`, city = "", state = "", country = "";
+    try {
+      const d = await getJSON(`https://api.weather.gov/points/${coords.latitude.toFixed(4)},${coords.longitude.toFixed(4)}`);
+      const rl = d.properties.relativeLocation.properties;
+      city = rl.city; state = rl.state; country = "US"; label = `${city}, ${state}`;
+    } catch { /* outside the U.S. or offline: keep coordinates */ }
+    pendingPlace = { name: label, lat: coords.latitude, lon: coords.longitude, city, state, country };
+    $("#currentPlace").textContent = `${label} (save to apply)`;
+  }, (e) => { $("#currentPlace").textContent = `Location unavailable: ${e.message}`; }, { timeout: 15000 });
+}
+function onSettingsClose() {
+  if ($("#settings").returnValue !== "save") return;
+  const placeChanged = !!pendingPlace;
+  if (pendingPlace) settings.place = pendingPlace;
+  settings.tempUnit = $("#tempUnit").value;
+  settings.windUnit = $("#windUnit").value;
+  settings.homeMax = Number($("#homeMax").value) || DEFAULTS.homeMax;
+  settings.finnhubKey = $("#finnhubKey").value.trim();
+  saveSettings();
+  loadWeather();
+  if (placeChanged) initMap();
+  if (!$("#windMap").hidden) switchMap("wind");
+  renderHomes();
+  renderStocks();
+}
+
+// ---------- App shell ----------
+function refreshAll() {
+  $("#today").textContent = new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  loadWeather();
+  loadFeed().then(loadBitcoin);
+  if (map) loadRadar();
+}
+let deferredInstall = null;
+function initShell() {
+  $("#refreshBtn").onclick = refreshAll;
+  $("#settingsBtn").onclick = openSettings;
+  $("#settings").addEventListener("close", onSettingsClose);
+  $("#placeSearch").addEventListener("input", (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => searchPlaces(e.target.value), 300); });
+  $("#useGps").onclick = useGps;
+  $("#radarPlay").onclick = toggleRadarPlay;
+  $("#radarSlider").oninput = (e) => showFrame(Number(e.target.value));
+  document.querySelectorAll(".seg-btn").forEach((b) => (b.onclick = () => switchMap(b.dataset.map)));
+
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; $("#installBtn").hidden = false; });
+  $("#installBtn").onclick = async () => { deferredInstall?.prompt(); await deferredInstall?.userChoice; deferredInstall = null; $("#installBtn").hidden = true; };
+  const setOnline = () => ($("#offline").hidden = navigator.onLine);
+  addEventListener("online", () => { setOnline(); refreshAll(); });
+  addEventListener("offline", setOnline);
+  setOnline();
+
+  // Refresh every 15 minutes, and when the app comes back to the foreground after 5 minutes.
+  let last = Date.now();
+  setInterval(() => { if (!document.hidden) { last = Date.now(); refreshAll(); } }, 15 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - last > 5 * 60 * 1000) { last = Date.now(); refreshAll(); } });
+
+  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js");
+}
+
+initShell();
+renderHomes();
+initMap();
+refreshAll();
