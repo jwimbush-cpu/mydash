@@ -141,38 +141,74 @@ function initMap() {
   }
 }
 // Radar: NEXRAD composite from Iowa State's Mesonet (free, no key, U.S. only).
-// One layer per 5-minute frame over the last 50 minutes.
+// One layer per 5-minute frame over the last 50 minutes. Frames are preloaded,
+// a frame is only shown once its tiles have loaded, and layers are only rebuilt
+// when a new radar scan is published, so the map never blanks out.
 const RADAR_STEPS = [50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0];
+const RADAR_OPACITY = 0.7;
+let radarLatest = 0;
+const IEM_TILES = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0";
+function waitForTiles(layer, ms = 10000) {
+  return new Promise((resolve) => {
+    if (layer._map && !layer.isLoading()) return resolve();
+    const done = () => { clearTimeout(t); layer.off("load", done); resolve(); };
+    const t = setTimeout(done, ms);
+    layer.on("load", done);
+  });
+}
 async function loadRadar() {
-  let latest = Math.floor(Date.now() / 300000) * 300000;
-  try {
-    const d = await getJSON("https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json");
-    const v = Date.parse(d?.meta?.valid);
-    if (v) latest = v;
-  } catch { /* timestamps are approximate without it */ }
-  radarLayers.forEach((l) => map.removeLayer(l));
-  const bust = Math.floor(latest / 300000);
-  radarFrames = RADAR_STEPS.map((m) => ({ time: latest - m * 60000, layer: m ? `nexrad-n0q-900913-m${String(m).padStart(2, "0")}m` : "nexrad-n0q-900913" }));
-  radarLayers = radarFrames.map((f) => L.tileLayer(`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/${f.layer}/{z}/{x}/{y}.png?v=${bust}`, {
-    opacity: 0, maxZoom: 12, zIndex: 10,
-    attribution: '<a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a> NEXRAD',
-  }).addTo(map));
-  $("#radarSlider").max = radarFrames.length - 1;
-  showFrame(radarFrames.length - 1);
   $("#radarNote").textContent = settings.place.country && settings.place.country !== "US"
     ? "Radar covers the U.S. only. Use the Wind tab for other places." : "";
+  let latest = 0;
+  try {
+    const d = await getJSON("https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json", { cache: "no-store" });
+    latest = Date.parse(d?.meta?.valid) || 0;
+  } catch { /* fall back to the clock below */ }
+  if (!latest) latest = Math.floor((Date.now() - 5 * 60000) / 300000) * 300000;
+  if (latest === radarLatest && radarLayers.length) return; // nothing new yet
+  const frames = RADAR_STEPS.map((m) => ({
+    time: latest - m * 60000,
+    layer: m ? `nexrad-n0q-900913-m${String(m).padStart(2, "0")}m` : "nexrad-n0q-900913",
+  }));
+  const stamp = Math.floor(latest / 60000);
+  const layers = frames.map((f) => L.tileLayer(`${IEM_TILES}/${f.layer}/{z}/{x}/{y}.png?t=${stamp}`, {
+    opacity: 0, maxZoom: 12, zIndex: 10, className: "radar-frame",
+    updateWhenZooming: false, keepBuffer: 4,
+    attribution: '<a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a> NEXRAD',
+  }).addTo(map));
+  // Keep the old frames on screen until the newest new frame has loaded, then swap.
+  await waitForTiles(layers[layers.length - 1]);
+  const old = radarLayers;
+  radarLayers = layers; radarFrames = frames; radarLatest = latest;
+  $("#radarSlider").max = frames.length - 1;
+  showFrame(radarTimer ? radarIdx : frames.length - 1);
+  setTimeout(() => old.forEach((l) => map.removeLayer(l)), 400);
 }
 function showFrame(i) {
   if (!radarLayers.length) return;
   radarIdx = (i + radarLayers.length) % radarLayers.length;
-  radarLayers.forEach((l, k) => l.setOpacity(k === radarIdx ? 0.7 : 0));
+  radarLayers.forEach((l, k) => l.setOpacity(k === radarIdx ? RADAR_OPACITY : 0));
   $("#radarSlider").value = radarIdx;
-  $("#radarTime").textContent = fmtTime(radarFrames[radarIdx].time);
+  const latest = radarIdx === radarLayers.length - 1;
+  $("#radarTime").textContent = `${fmtTime(radarFrames[radarIdx].time)}${latest ? " (latest)" : ""}`;
 }
 function toggleRadarPlay() {
-  if (radarTimer) { clearInterval(radarTimer); radarTimer = null; $("#radarPlay").textContent = "Play"; return; }
+  if (radarTimer) {
+    clearTimeout(radarTimer); radarTimer = null;
+    $("#radarPlay").textContent = "Play";
+    showFrame(radarLayers.length - 1); // stop on the latest scan
+    return;
+  }
   $("#radarPlay").textContent = "Pause";
-  radarTimer = setInterval(() => showFrame(radarIdx + 1), 600);
+  const step = async () => {
+    const next = (radarIdx + 1) % radarLayers.length;
+    await waitForTiles(radarLayers[next], 4000); // don't show a half-loaded frame
+    if (!radarTimer) return;
+    showFrame(next);
+    // Linger on the latest scan so it's easy to read.
+    radarTimer = setTimeout(step, next === radarLayers.length - 1 ? 1800 : 550);
+  };
+  radarTimer = setTimeout(step, 0);
 }
 function windEmbedUrl() {
   const { lat, lon } = settings.place;
