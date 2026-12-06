@@ -159,3 +159,5 @@ dialog input, dialog select { font: inherit; color: var(--text); background: var
 @media (prefers-color-scheme: dark) {
   .basemap { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4); }
 }
+/* Crossfade between radar frames instead of blinking. */
+.radar-frame { transition: opacity .25s linear; }
