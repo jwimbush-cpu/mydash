@@ -75,6 +75,7 @@ async function loadWeather() {
   loadAlerts();
 }
 function renderWeather(d) {
+  document.body.classList.toggle("night", !d.current.is_day);
   const c = d.current, h = d.hourly, dl = d.daily, W = windLabel(), T = "°";
   const nowIdx = Math.max(0, h.time.findIndex((t) => t >= c.time.slice(0, 13)));
   const hours = h.time.slice(nowIdx, nowIdx + 24).map((t, i) => {
@@ -427,6 +428,43 @@ function onSettingsClose() {
   renderStocks();
 }
 
+
+// ---------- Pages (one per tab) ----------
+const PAGES = ["weather", "radar", "markets", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
+function showPage(id) {
+  if (!PAGES.includes(id)) id = localStorage.getItem("mydash.page") || "weather";
+  if (!PAGES.includes(id)) id = "weather";
+  document.body.dataset.page = id;
+  document.querySelectorAll(".pages > section").forEach((s) => s.classList.toggle("current", s.id === id));
+  document.querySelectorAll(".tabs a").forEach((a) => {
+    const on = a.dataset.page === id;
+    a.classList.toggle("active", on);
+    a.setAttribute("aria-selected", on);
+    if (on) a.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  });
+  localStorage.setItem("mydash.page", id);
+  window.scrollTo(0, 0);
+  if (id === "radar" && map) setTimeout(() => map.invalidateSize(), 50); // the map was hidden, so re-measure it
+}
+function initPages() {
+  addEventListener("hashchange", () => showPage(location.hash.slice(1)));
+  showPage(location.hash.slice(1));
+  // Swipe left or right to change pages on a phone (not on the map, which uses swipes to pan).
+  let x0 = null, y0 = 0;
+  document.addEventListener("touchstart", (e) => {
+    x0 = e.target.closest(".map, .hourly, .tabs, input, dialog") ? null : e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) {
+      const i = PAGES.indexOf(document.body.dataset.page) + (dx < 0 ? 1 : -1);
+      if (i >= 0 && i < PAGES.length) location.hash = PAGES[i];
+    }
+    x0 = null;
+  }, { passive: true });
+}
+
 // ---------- App shell ----------
 function refreshAll() {
   $("#today").textContent = new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
@@ -465,6 +503,7 @@ function initShell() {
       if (hadController && !reloaded) { reloaded = true; location.reload(); }
     });
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+      if (!reg) return;
       reg.update();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update(); });
     });
@@ -472,6 +511,7 @@ function initShell() {
 }
 
 initShell();
+initPages();
 renderHomes();
 initMap();
 refreshAll();
