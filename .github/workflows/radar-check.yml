@@ -1,0 +1,12 @@
+name: Radar source check (temporary)
+on:
+  push:
+    branches: [claude/project-thread-rgsoow]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pillow
+      - run: python3 scripts/radar_check.py
