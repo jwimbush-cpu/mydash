@@ -1,12 +1,12 @@
 // Service worker: makes MyDash installable and usable offline with the last saved data.
-const VERSION = "mydash-v1";
+const VERSION = "mydash-v2";
 const SHELL = [
   "./", "index.html", "styles.css", "app.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png",
   "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css",
 ];
 // Data that should be fresh when online, but shown from the cache when offline.
-const DATA_HOSTS = ["api.open-meteo.com", "api.coingecko.com", "api.weather.gov", "api.rainviewer.com", "finnhub.io"];
+const DATA_HOSTS = ["api.open-meteo.com", "api.coingecko.com", "api.weather.gov", "finnhub.io"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

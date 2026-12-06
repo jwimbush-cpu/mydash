@@ -123,7 +123,7 @@ async function loadAlerts() {
   } catch { /* alerts are a bonus; ignore failures */ }
 }
 
-// ---------- Radar (RainViewer) and wind (Windy) ----------
+// ---------- Radar (NEXRAD) and wind (Windy) ----------
 let map, radarLayers = [], radarFrames = [], radarIdx = 0, radarTimer = null;
 function initMap() {
   const { lat, lon } = settings.place;
@@ -140,29 +140,34 @@ function initMap() {
     map.eachLayer((l) => l instanceof L.CircleMarker && l.setLatLng([lat, lon]));
   }
 }
+// Radar: NEXRAD composite from Iowa State's Mesonet (free, no key, U.S. only).
+// One layer per 5-minute frame over the last 50 minutes.
+const RADAR_STEPS = [50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0];
 async function loadRadar() {
+  let latest = Math.floor(Date.now() / 300000) * 300000;
   try {
-    const d = await getJSON("https://api.rainviewer.com/public/weather-maps.json");
-    radarLayers.forEach((l) => map.removeLayer(l));
-    radarFrames = [...(d.radar?.past || []), ...(d.radar?.nowcast || [])];
-    radarLayers = radarFrames.map((f) => L.tileLayer(`${d.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, {
-      opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 10,
-      attribution: '<a href="https://www.rainviewer.com/">RainViewer</a>',
-    }).addTo(map));
-    const s = $("#radarSlider");
-    s.max = radarFrames.length - 1;
-    showFrame((d.radar?.past || []).length - 1);
-  } catch (e) {
-    $("#radarTime").textContent = `Radar unavailable (${e.message})`;
-  }
+    const d = await getJSON("https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json");
+    const v = Date.parse(d?.meta?.valid);
+    if (v) latest = v;
+  } catch { /* timestamps are approximate without it */ }
+  radarLayers.forEach((l) => map.removeLayer(l));
+  const bust = Math.floor(latest / 300000);
+  radarFrames = RADAR_STEPS.map((m) => ({ time: latest - m * 60000, layer: m ? `nexrad-n0q-900913-m${String(m).padStart(2, "0")}m` : "nexrad-n0q-900913" }));
+  radarLayers = radarFrames.map((f) => L.tileLayer(`https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/${f.layer}/{z}/{x}/{y}.png?v=${bust}`, {
+    opacity: 0, maxZoom: 12, zIndex: 10,
+    attribution: '<a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a> NEXRAD',
+  }).addTo(map));
+  $("#radarSlider").max = radarFrames.length - 1;
+  showFrame(radarFrames.length - 1);
+  $("#radarNote").textContent = settings.place.country && settings.place.country !== "US"
+    ? "Radar covers the U.S. only. Use the Wind tab for other places." : "";
 }
 function showFrame(i) {
   if (!radarLayers.length) return;
   radarIdx = (i + radarLayers.length) % radarLayers.length;
-  radarLayers.forEach((l, k) => l.setOpacity(k === radarIdx ? 0.75 : 0));
+  radarLayers.forEach((l, k) => l.setOpacity(k === radarIdx ? 0.7 : 0));
   $("#radarSlider").value = radarIdx;
-  const t = new Date(radarFrames[radarIdx].time * 1000);
-  $("#radarTime").textContent = `${fmtTime(t)}${t > Date.now() ? " (forecast)" : ""}`;
+  $("#radarTime").textContent = fmtTime(radarFrames[radarIdx].time);
 }
 function toggleRadarPlay() {
   if (radarTimer) { clearInterval(radarTimer); radarTimer = null; $("#radarPlay").textContent = "Play"; return; }
@@ -349,7 +354,7 @@ function onSettingsClose() {
   settings.finnhubKey = $("#finnhubKey").value.trim();
   saveSettings();
   loadWeather();
-  if (placeChanged) initMap();
+  if (placeChanged) { initMap(); loadRadar(); }
   if (!$("#windMap").hidden) switchMap("wind");
   renderHomes();
   renderStocks();
