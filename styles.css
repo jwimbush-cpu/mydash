@@ -155,3 +155,7 @@ dialog input, dialog select { font: inherit; color: var(--text); background: var
 #offline { color: var(--warn); }
 .daily td { white-space: nowrap; }
 @media (max-width: 480px) { .daily .wx-desc { display: none; } }
+/* Darken the street map in dark mode so it matches the app (radar colors stay true). */
+@media (prefers-color-scheme: dark) {
+  .basemap { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4); }
+}
