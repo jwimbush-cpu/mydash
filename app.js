@@ -7,6 +7,7 @@ const DEFAULTS = {
   tempUnit: "fahrenheit",
   windUnit: "mph",
   homeMax: 450000,
+  homeArea: "Tampa, FL", // home search area, separate from the weather location
   finnhubKey: "",
 };
 const STORE_KEY = "mydash.settings.v1";
@@ -74,6 +75,7 @@ async function loadWeather() {
   loadAlerts();
 }
 function renderWeather(d) {
+  document.body.classList.toggle("night", !d.current.is_day);
   const c = d.current, h = d.hourly, dl = d.daily, W = windLabel(), T = "°";
   const nowIdx = Math.max(0, h.time.findIndex((t) => t >= c.time.slice(0, 13)));
   const hours = h.time.slice(nowIdx, nowIdx + 24).map((t, i) => {
@@ -284,8 +286,8 @@ function sparkline(values, up) {
 function quoteHtml(q, big = false) {
   const up = q.change >= 0, cls = up ? "up" : "down", sign = up ? "+" : "";
   return `<div class="quote${big ? " big" : ""}">
-    <div class="sym">${esc(q.symbol)}</div>
-    <div class="px">${fmtMoney(q.price, q.price > 1000 ? 0 : 2)}</div>
+    <div class="sym">${esc(q.label || q.symbol)}</div>
+    <div class="px">${q.index ? q.price.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : fmtMoney(q.price, q.price > 1000 ? 0 : 2)}</div>
     <div class="name">${esc(q.name || "")}</div>
     <div class="chg ${cls}">${sign}${q.change.toFixed(2)} (${sign}${q.changePct.toFixed(2)}%)${q.changeFromOpen ? " since open" : ""}</div>
     ${sparkline(q.spark, up)}</div>`;
@@ -295,7 +297,8 @@ async function renderStocks() {
   let quotes = (feed?.stocks || []).map((q) => ({ ...q }));
   let live = false;
   if (settings.finnhubKey && quotes.length) {
-    const results = await Promise.allSettled(quotes.map((q) =>
+    // Finnhub's free plan has no index quotes, so indexes keep the 30-minute price.
+    const results = await Promise.allSettled(quotes.map((q) => q.index ? Promise.reject(new Error("index")) :
       getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(q.symbol)}&token=${encodeURIComponent(settings.finnhubKey)}`)));
     results.forEach((r, i) => {
       if (r.status === "fulfilled" && r.value?.c) {
@@ -328,22 +331,31 @@ async function loadBitcoin() {
 
 // ---------- Homes ----------
 function renderHomes() {
-  const { city, state, name } = settings.place;
+  const { city, state } = parseArea(settings.homeArea);
   const max = Number(settings.homeMax) || 450000;
   $("#homesMax").textContent = fmtMoney(max, 0);
-  $("#homesPlace").textContent = name;
+  $("#homesPlace").textContent = city && state ? `${city}, ${state}` : settings.homeArea || "(not set)";
   const links = [];
   if (city && state) {
-    const slug = `${city.replace(/\s+/g, "-")}_${state}`;
+    const clean = city.replace(/[^A-Za-z0-9 -]/g, "").trim().replace(/\s+/g, "-");
+    const slug = `${clean}_${state}`;
     links.push(["Realtor.com", `https://www.realtor.com/realestateandhomes-search/${encodeURIComponent(slug)}/type-single-family-home/price-na-${max}/sby-6`]);
     const zq = { usersSearchTerm: `${city}, ${state}`, filterState: {
       sort: { value: "days" }, price: { max }, tow: { value: false }, mf: { value: false }, con: { value: false },
       land: { value: false }, apa: { value: false }, manu: { value: false }, apco: { value: false } } };
-    links.push(["Zillow", `https://www.zillow.com/${city.toLowerCase().replace(/\s+/g, "-")}-${state.toLowerCase()}/?searchQueryState=${encodeURIComponent(JSON.stringify(zq))}`]);
+    links.push(["Zillow", `https://www.zillow.com/${clean.toLowerCase()}-${state.toLowerCase()}/?searchQueryState=${encodeURIComponent(JSON.stringify(zq))}`]);
   }
   $("#homeLinks").innerHTML = links.length
     ? links.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n} <span>open ↗</span></a>`).join("")
-    : `<p class="muted">Home search links work for U.S. cities. Pick a U.S. city in Settings.</p>`;
+    : `<p class="muted">Set the home search area in Settings as "City, ST", for example Tampa, FL.</p>`;
+}
+// "Tampa, FL" or "Tampa, Florida" -> { city: "Tampa", state: "FL" }
+function parseArea(text = "") {
+  const [city, st] = text.split(",").map((s) => s.trim());
+  if (!city || !st) return {};
+  const state = st.length === 2 ? st.toUpperCase()
+    : Object.entries(STATES).find(([n]) => n.toLowerCase() === st.toLowerCase())?.[1];
+  return state ? { city, state } : {};
 }
 
 // ---------- Settings dialog ----------
@@ -357,6 +369,7 @@ function openSettings() {
   $("#tempUnit").value = settings.tempUnit;
   $("#windUnit").value = settings.windUnit;
   $("#homeMax").value = settings.homeMax;
+  $("#homeArea").value = settings.homeArea;
   $("#finnhubKey").value = settings.finnhubKey;
   $("#settings").showModal();
 }
@@ -405,6 +418,7 @@ function onSettingsClose() {
   settings.tempUnit = $("#tempUnit").value;
   settings.windUnit = $("#windUnit").value;
   settings.homeMax = Number($("#homeMax").value) || DEFAULTS.homeMax;
+  settings.homeArea = $("#homeArea").value.trim() || DEFAULTS.homeArea;
   settings.finnhubKey = $("#finnhubKey").value.trim();
   saveSettings();
   loadWeather();
@@ -412,6 +426,43 @@ function onSettingsClose() {
   if (!$("#windMap").hidden) switchMap("wind");
   renderHomes();
   renderStocks();
+}
+
+
+// ---------- Pages (one per tab) ----------
+const PAGES = ["weather", "radar", "markets", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
+function showPage(id) {
+  if (!PAGES.includes(id)) id = localStorage.getItem("mydash.page") || "weather";
+  if (!PAGES.includes(id)) id = "weather";
+  document.body.dataset.page = id;
+  document.querySelectorAll(".pages > section").forEach((s) => s.classList.toggle("current", s.id === id));
+  document.querySelectorAll(".tabs a").forEach((a) => {
+    const on = a.dataset.page === id;
+    a.classList.toggle("active", on);
+    a.setAttribute("aria-selected", on);
+    if (on) a.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  });
+  localStorage.setItem("mydash.page", id);
+  window.scrollTo(0, 0);
+  if (id === "radar" && map) setTimeout(() => map.invalidateSize(), 50); // the map was hidden, so re-measure it
+}
+function initPages() {
+  addEventListener("hashchange", () => showPage(location.hash.slice(1)));
+  showPage(location.hash.slice(1));
+  // Swipe left or right to change pages on a phone (not on the map, which uses swipes to pan).
+  let x0 = null, y0 = 0;
+  document.addEventListener("touchstart", (e) => {
+    x0 = e.target.closest(".map, .hourly, .tabs, input, dialog") ? null : e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) {
+      const i = PAGES.indexOf(document.body.dataset.page) + (dx < 0 ? 1 : -1);
+      if (i >= 0 && i < PAGES.length) location.hash = PAGES[i];
+    }
+    x0 = null;
+  }, { passive: true });
 }
 
 // ---------- App shell ----------
@@ -452,6 +503,7 @@ function initShell() {
       if (hadController && !reloaded) { reloaded = true; location.reload(); }
     });
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+      if (!reg) return;
       reg.update();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update(); });
     });
@@ -459,6 +511,7 @@ function initShell() {
 }
 
 initShell();
+initPages();
 renderHomes();
 initMap();
 refreshAll();

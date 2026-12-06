@@ -28,13 +28,21 @@
     </div>
   </header>
 
-  <nav class="jump" aria-label="Sections">
-    <a href="#weather">Weather</a><a href="#radar">Radar</a><a href="#markets">Markets</a>
-    <a href="#news-markets">Market news</a><a href="#news-tech">Tech</a><a href="#news-world">World</a>
-    <a href="#news-us">U.S.</a><a href="#news-music">Music</a><a href="#homes">Homes</a>
+  <nav class="tabs" aria-label="Pages" role="tablist">
+    <a href="#weather" data-page="weather">⛅ Weather</a><a href="#radar" data-page="radar">📡 Radar</a>
+    <a href="#markets" data-page="markets">📈 Markets</a><a href="#news-markets" data-page="news-markets">💹 Market news</a>
+    <a href="#news-tech" data-page="news-tech">💻 Tech</a><a href="#news-world" data-page="news-world">🌍 World</a>
+    <a href="#news-us" data-page="news-us">🇺🇸 U.S.</a><a href="#news-music" data-page="news-music">🎵 Music</a>
+    <a href="#homes" data-page="homes">🏡 Homes</a>
   </nav>
 
-  <main class="grid">
+  <!-- Animated background, themed to the page being shown -->
+  <div id="bg" aria-hidden="true">
+    <div class="fx fx1"></div><div class="fx fx2"></div><div class="fx fx3"></div>
+    <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <main class="grid pages">
     <section id="weather" class="card span-2">
       <div class="card-head">
         <h2>Weather <span id="wxPlace" class="muted"></span></h2>
@@ -112,6 +120,9 @@
           <select id="windUnit"><option value="mph">mph</option><option value="kmh">km/h</option><option value="kn">knots</option></select>
         </label>
       </div>
+      <label>Home search area (separate from the weather location)
+        <input id="homeArea" type="text" placeholder="City, ST — e.g. Tampa, FL" autocomplete="off">
+      </label>
       <label>Home price limit ($)
         <input id="homeMax" type="number" min="50000" step="10000">
       </label>

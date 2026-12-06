@@ -114,7 +114,8 @@ async function quoteYahoo(symbol) {
   };
 }
 async function quoteStooq(symbol) {
-  const s = symbol.includes("-") ? symbol.replace("-", "").toLowerCase() : `${symbol.toLowerCase()}.us`;
+  const STOOQ = { "^GSPC": "^spx", "^DJI": "^dji", "^IXIC": "^ndq" };
+  const s = STOOQ[symbol] || (symbol.includes("-") ? symbol.replace("-", "").toLowerCase() : `${symbol.toLowerCase()}.us`);
   const csv = await get(`https://stooq.com/q/l/?s=${s}&f=sd2t2ohlc&h&e=csv`);
   const [, row] = csv.trim().split(/\r?\n/);
   const [, d, t, o, , , c] = row.split(",");
@@ -135,7 +136,12 @@ async function quote(symbol) {
 const sectionEntries = await Promise.all(
   Object.entries(config.sections).map(async ([k, s]) => [k, await buildSection(k, s)])
 );
-const stocks = (await Promise.all(config.stocks.map(quote))).filter(Boolean);
+// Each entry is "VTI" or { symbol, label, index }. Indexes show as points, not dollars.
+const stocks = (await Promise.all(config.stocks.map(async (entry) => {
+  const e = typeof entry === "string" ? { symbol: entry } : entry;
+  const q = await quote(e.symbol);
+  return q && { ...q, label: e.label || e.symbol, index: !!e.index };
+}))).filter(Boolean);
 const btc = await quote("BTC-USD");
 
 const out = {
