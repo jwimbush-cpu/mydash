@@ -129,10 +129,10 @@ function initMap() {
   const { lat, lon } = settings.place;
   if (!map) {
     map = L.map("radarMap", { zoomControl: true, attributionControl: true }).setView([lat, lon], 7);
-    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png`, {
-      maxZoom: 12, subdomains: "abcd",
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+    // OpenStreetMap's standard tiles: free with attribution, no key. (CARTO's basemaps now need a key.)
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 12, className: "basemap",
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
     L.circleMarker([lat, lon], { radius: 6, color: "#38bdf8", weight: 2, fillOpacity: 0.8 }).addTo(map);
   } else {
