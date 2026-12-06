@@ -7,6 +7,7 @@ const DEFAULTS = {
   tempUnit: "fahrenheit",
   windUnit: "mph",
   homeMax: 450000,
+  homeArea: "Tampa, FL", // home search area, separate from the weather location
   finnhubKey: "",
 };
 const STORE_KEY = "mydash.settings.v1";
@@ -328,22 +329,31 @@ async function loadBitcoin() {
 
 // ---------- Homes ----------
 function renderHomes() {
-  const { city, state, name } = settings.place;
+  const { city, state } = parseArea(settings.homeArea);
   const max = Number(settings.homeMax) || 450000;
   $("#homesMax").textContent = fmtMoney(max, 0);
-  $("#homesPlace").textContent = name;
+  $("#homesPlace").textContent = city && state ? `${city}, ${state}` : settings.homeArea || "(not set)";
   const links = [];
   if (city && state) {
-    const slug = `${city.replace(/\s+/g, "-")}_${state}`;
+    const clean = city.replace(/[^A-Za-z0-9 -]/g, "").trim().replace(/\s+/g, "-");
+    const slug = `${clean}_${state}`;
     links.push(["Realtor.com", `https://www.realtor.com/realestateandhomes-search/${encodeURIComponent(slug)}/type-single-family-home/price-na-${max}/sby-6`]);
     const zq = { usersSearchTerm: `${city}, ${state}`, filterState: {
       sort: { value: "days" }, price: { max }, tow: { value: false }, mf: { value: false }, con: { value: false },
       land: { value: false }, apa: { value: false }, manu: { value: false }, apco: { value: false } } };
-    links.push(["Zillow", `https://www.zillow.com/${city.toLowerCase().replace(/\s+/g, "-")}-${state.toLowerCase()}/?searchQueryState=${encodeURIComponent(JSON.stringify(zq))}`]);
+    links.push(["Zillow", `https://www.zillow.com/${clean.toLowerCase()}-${state.toLowerCase()}/?searchQueryState=${encodeURIComponent(JSON.stringify(zq))}`]);
   }
   $("#homeLinks").innerHTML = links.length
     ? links.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n} <span>open ↗</span></a>`).join("")
-    : `<p class="muted">Home search links work for U.S. cities. Pick a U.S. city in Settings.</p>`;
+    : `<p class="muted">Set the home search area in Settings as "City, ST", for example Tampa, FL.</p>`;
+}
+// "Tampa, FL" or "Tampa, Florida" -> { city: "Tampa", state: "FL" }
+function parseArea(text = "") {
+  const [city, st] = text.split(",").map((s) => s.trim());
+  if (!city || !st) return {};
+  const state = st.length === 2 ? st.toUpperCase()
+    : Object.entries(STATES).find(([n]) => n.toLowerCase() === st.toLowerCase())?.[1];
+  return state ? { city, state } : {};
 }
 
 // ---------- Settings dialog ----------
@@ -357,6 +367,7 @@ function openSettings() {
   $("#tempUnit").value = settings.tempUnit;
   $("#windUnit").value = settings.windUnit;
   $("#homeMax").value = settings.homeMax;
+  $("#homeArea").value = settings.homeArea;
   $("#finnhubKey").value = settings.finnhubKey;
   $("#settings").showModal();
 }
@@ -405,6 +416,7 @@ function onSettingsClose() {
   settings.tempUnit = $("#tempUnit").value;
   settings.windUnit = $("#windUnit").value;
   settings.homeMax = Number($("#homeMax").value) || DEFAULTS.homeMax;
+  settings.homeArea = $("#homeArea").value.trim() || DEFAULTS.homeArea;
   settings.finnhubKey = $("#finnhubKey").value.trim();
   saveSettings();
   loadWeather();

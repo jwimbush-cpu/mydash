@@ -7,7 +7,7 @@ A personal daily dashboard that installs as an app on Windows and Android. It sh
 - **Markets**: VTI, SPY, QQQ and DIA with one-month sparklines, plus bitcoin.
 - **News**: market, tech, world and U.S. headlines.
 - **New R&B and hip-hop releases** from music news sites.
-- **New single-family homes under $450k**: one-tap searches on Realtor.com and Zillow.
+- **New single-family homes under $450k** in Tampa, FL (changeable in Settings, separate from the weather city): one-tap searches on Realtor.com and Zillow.
 
 Everything is free and needs no accounts or API keys.
 
@@ -44,7 +44,7 @@ The app keeps the last data it loaded, so it still opens without a connection.
 
 ## Customize
 
-- **City, units and home price limit**: the app's **Settings** button. Saved on each device.
+- **Weather city, units, home search area and price limit**: the app's **Settings** button. Saved on each device.
 - **Stocks and news sources**: edit [`config/sources.json`](config/sources.json).
 
 ## Run it locally
