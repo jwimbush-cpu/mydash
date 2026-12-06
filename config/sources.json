@@ -1,6 +1,11 @@
 {
   "_comment": "Edit this file to change the stocks and news sources. The GitHub Action reads it on every run. Each feed is an RSS or Atom URL.",
-  "stocks": ["VTI", "SPY", "QQQ", "DIA"],
+  "stocks": [
+    { "symbol": "^GSPC", "label": "S&P 500", "index": true },
+    { "symbol": "^DJI", "label": "Dow Jones", "index": true },
+    { "symbol": "VTI", "label": "VTI" },
+    { "symbol": "QQQ", "label": "QQQ" }
+  ],
   "itemsPerSection": 12,
   "sections": {
     "markets": {

@@ -4,7 +4,7 @@ A personal daily dashboard that installs as an app on Windows and Android. It sh
 
 - **Weather** for a chosen city (default Arlington, VA): current conditions, wind and gusts, 24-hour and 7-day forecast, and National Weather Service alerts.
 - **Radar and wind maps**: animated radar for the U.S. over the last hour (NOAA MRMS) and a live wind map (Windy).
-- **Markets**: VTI, SPY, QQQ and DIA with one-month sparklines, plus bitcoin.
+- **Markets**: the S&P 500 and Dow Jones indexes, VTI and QQQ with one-month sparklines, plus bitcoin.
 - **News**: market, tech, world and U.S. headlines.
 - **New R&B and hip-hop releases** from music news sites.
 - **New single-family homes under $450k** in Tampa, FL (changeable in Settings, separate from the weather city): one-tap searches on Realtor.com and Zillow.

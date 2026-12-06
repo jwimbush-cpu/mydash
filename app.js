@@ -285,8 +285,8 @@ function sparkline(values, up) {
 function quoteHtml(q, big = false) {
   const up = q.change >= 0, cls = up ? "up" : "down", sign = up ? "+" : "";
   return `<div class="quote${big ? " big" : ""}">
-    <div class="sym">${esc(q.symbol)}</div>
-    <div class="px">${fmtMoney(q.price, q.price > 1000 ? 0 : 2)}</div>
+    <div class="sym">${esc(q.label || q.symbol)}</div>
+    <div class="px">${q.index ? q.price.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : fmtMoney(q.price, q.price > 1000 ? 0 : 2)}</div>
     <div class="name">${esc(q.name || "")}</div>
     <div class="chg ${cls}">${sign}${q.change.toFixed(2)} (${sign}${q.changePct.toFixed(2)}%)${q.changeFromOpen ? " since open" : ""}</div>
     ${sparkline(q.spark, up)}</div>`;
@@ -296,7 +296,8 @@ async function renderStocks() {
   let quotes = (feed?.stocks || []).map((q) => ({ ...q }));
   let live = false;
   if (settings.finnhubKey && quotes.length) {
-    const results = await Promise.allSettled(quotes.map((q) =>
+    // Finnhub's free plan has no index quotes, so indexes keep the 30-minute price.
+    const results = await Promise.allSettled(quotes.map((q) => q.index ? Promise.reject(new Error("index")) :
       getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(q.symbol)}&token=${encodeURIComponent(settings.finnhubKey)}`)));
     results.forEach((r, i) => {
       if (r.status === "fulfilled" && r.value?.c) {
