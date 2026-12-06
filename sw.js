@@ -1,5 +1,5 @@
 // Service worker: makes MyDash installable and usable offline with the last saved data.
-const VERSION = "mydash-v5";
+const VERSION = "mydash-v6";
 const SHELL = [
   "./", "index.html", "styles.css", "app.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png",

@@ -147,7 +147,9 @@ function initMap() {
 const RADAR_STEPS = [50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0];
 const RADAR_OPACITY = 0.7;
 let radarLatest = 0;
-const IEM_TILES = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0";
+const IEM_LIVE = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0";
+// "/c/" is the cache-friendly endpoint for layers with a fixed timestamp.
+const IEM_FIXED = "https://mesonet.agron.iastate.edu/c/tile.py/1.0.0";
 function waitForTiles(layer, ms = 10000) {
   return new Promise((resolve) => {
     if (layer._map && !layer.isLoading()) return resolve();
@@ -162,16 +164,20 @@ async function loadRadar() {
   let latest = 0;
   try {
     const d = await getJSON("https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json", { cache: "no-store" });
-    latest = Date.parse(d?.meta?.valid) || 0;
+    latest = Math.floor((Date.parse(d?.meta?.valid) || 0) / 300000) * 300000; // mosaics are every 5 minutes
   } catch { /* fall back to the clock below */ }
   if (!latest) latest = Math.floor((Date.now() - 5 * 60000) / 300000) * 300000;
   if (latest === radarLatest && radarLayers.length) return; // nothing new yet
+  // Newest frame: IEM's live layer. Older frames: fixed UTC timestamp layers
+  // (ridge::USCOMP-N0Q-YYYYMMDDHHMI), which IEM keeps for every 5-minute mosaic.
+  // (The "minutes ago" layers only had data for the latest couple of frames.)
+  const utc = (t) => new Date(t).toISOString().slice(0, 16).replace(/[-T:]/g, "");
   const frames = RADAR_STEPS.map((m) => ({
     time: latest - m * 60000,
-    layer: m ? `nexrad-n0q-900913-m${String(m).padStart(2, "0")}m` : "nexrad-n0q-900913",
+    url: m ? `${IEM_FIXED}/ridge::USCOMP-N0Q-${utc(latest - m * 60000)}/{z}/{x}/{y}.png`
+           : `${IEM_LIVE}/nexrad-n0q-900913/{z}/{x}/{y}.png?t=${Math.floor(latest / 60000)}`,
   }));
-  const stamp = Math.floor(latest / 60000);
-  const layers = frames.map((f) => L.tileLayer(`${IEM_TILES}/${f.layer}/{z}/{x}/{y}.png?t=${stamp}`, {
+  const layers = frames.map((f) => L.tileLayer(f.url, {
     opacity: 0, maxZoom: 12, zIndex: 10, className: "radar-frame",
     updateWhenZooming: false, keepBuffer: 4,
     attribution: '<a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a> NEXRAD',
