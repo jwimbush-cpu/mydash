@@ -123,7 +123,7 @@ async function loadAlerts() {
   } catch { /* alerts are a bonus; ignore failures */ }
 }
 
-// ---------- Radar (NEXRAD) and wind (Windy) ----------
+// ---------- Radar (NOAA MRMS) and wind (Windy) ----------
 let map, radarLayers = [], radarFrames = [], radarIdx = 0, radarTimer = null;
 function initMap() {
   const { lat, lon } = settings.place;
@@ -140,16 +140,15 @@ function initMap() {
     map.eachLayer((l) => l instanceof L.CircleMarker && l.setLatLng([lat, lon]));
   }
 }
-// Radar: NEXRAD composite from Iowa State's Mesonet (free, no key, U.S. only).
-// One layer per 5-minute frame over the last 50 minutes. Frames are preloaded,
-// a frame is only shown once its tiles have loaded, and layers are only rebuilt
-// when a new radar scan is published, so the map never blanks out.
-const RADAR_STEPS = [50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0];
+// Radar: NOAA's quality-controlled NEXRAD base reflectivity mosaic (MRMS), served by
+// NOAA's opengeo WMS. Free, no key, U.S. only. It keeps about 2 hours of scans,
+// one every ~2 minutes; we show one frame every 5 minutes over the last hour.
+// Frames are preloaded, a frame is only shown once its tiles have loaded, and
+// layers are only rebuilt when a new scan is published, so the map never blanks out.
+const NOAA_WMS = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows";
+const RADAR_MINUTES = 60, RADAR_STEP_MIN = 5;
 const RADAR_OPACITY = 0.7;
 let radarLatest = 0;
-const IEM_LIVE = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0";
-// "/c/" is the cache-friendly endpoint for layers with a fixed timestamp.
-const IEM_FIXED = "https://mesonet.agron.iastate.edu/c/tile.py/1.0.0";
 function waitForTiles(layer, ms = 10000) {
   return new Promise((resolve) => {
     if (layer._map && !layer.isLoading()) return resolve();
@@ -158,36 +157,49 @@ function waitForTiles(layer, ms = 10000) {
     layer.on("load", done);
   });
 }
+async function radarTimes() {
+  const res = await fetch(`${NOAA_WMS}?service=wms&version=1.3.0&request=GetCapabilities`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const xml = await res.text();
+  const m = xml.match(/<Dimension[^>]*name="time"[^>]*>([^<]+)</);
+  if (!m) throw new Error("no time list");
+  const all = m[1].split(",").map((t) => t.trim()).filter(Boolean).sort();
+  // Pick the scan closest to each 5-minute step back from the newest one.
+  const newest = Date.parse(all[all.length - 1]);
+  const picks = [];
+  for (let back = RADAR_MINUTES; back >= 0; back -= RADAR_STEP_MIN) {
+    const target = newest - back * 60000;
+    let best = null;
+    for (const t of all) if (!best || Math.abs(Date.parse(t) - target) < Math.abs(Date.parse(best) - target)) best = t;
+    if (best && Math.abs(Date.parse(best) - target) < 3 * 60000 && !picks.includes(best)) picks.push(best);
+  }
+  return picks;
+}
 async function loadRadar() {
   $("#radarNote").textContent = settings.place.country && settings.place.country !== "US"
     ? "Radar covers the U.S. only. Use the Wind tab for other places." : "";
-  let latest = 0;
-  try {
-    const d = await getJSON("https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_0.json", { cache: "no-store" });
-    latest = Math.floor((Date.parse(d?.meta?.valid) || 0) / 300000) * 300000; // mosaics are every 5 minutes
-  } catch { /* fall back to the clock below */ }
-  if (!latest) latest = Math.floor((Date.now() - 5 * 60000) / 300000) * 300000;
+  let times;
+  try { times = await radarTimes(); }
+  catch (e) {
+    if (radarLayers.length) return; // keep what's on screen
+    times = [null]; // fall back to the newest scan only
+  }
+  const latest = times[times.length - 1] ? Date.parse(times[times.length - 1]) : Date.now();
   if (latest === radarLatest && radarLayers.length) return; // nothing new yet
-  // Newest frame: IEM's live layer. Older frames: fixed UTC timestamp layers
-  // (ridge::USCOMP-N0Q-YYYYMMDDHHMI), which IEM keeps for every 5-minute mosaic.
-  // (The "minutes ago" layers only had data for the latest couple of frames.)
-  const utc = (t) => new Date(t).toISOString().slice(0, 16).replace(/[-T:]/g, "");
-  const frames = RADAR_STEPS.map((m) => ({
-    time: latest - m * 60000,
-    url: m ? `${IEM_FIXED}/ridge::USCOMP-N0Q-${utc(latest - m * 60000)}/{z}/{x}/{y}.png`
-           : `${IEM_LIVE}/nexrad-n0q-900913/{z}/{x}/{y}.png?t=${Math.floor(latest / 60000)}`,
-  }));
-  const layers = frames.map((f) => L.tileLayer(f.url, {
+  const frames = times.map((t) => ({ time: t ? Date.parse(t) : Date.now(), iso: t }));
+  const layers = frames.map((f) => L.tileLayer.wms(NOAA_WMS, {
+    layers: "conus_bref_qcd", format: "image/png", transparent: true, version: "1.1.1",
+    ...(f.iso ? { time: f.iso } : {}),
     opacity: 0, maxZoom: 12, zIndex: 10, className: "radar-frame",
     updateWhenZooming: false, keepBuffer: 4,
-    attribution: '<a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a> NEXRAD',
+    attribution: '<a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a> radar',
   }).addTo(map));
   // Keep the old frames on screen until the newest new frame has loaded, then swap.
   await waitForTiles(layers[layers.length - 1]);
   const old = radarLayers;
   radarLayers = layers; radarFrames = frames; radarLatest = latest;
   $("#radarSlider").max = frames.length - 1;
-  showFrame(radarTimer ? radarIdx : frames.length - 1);
+  showFrame(radarTimer ? Math.min(radarIdx, frames.length - 1) : frames.length - 1);
   setTimeout(() => old.forEach((l) => map.removeLayer(l)), 400);
 }
 function showFrame(i) {

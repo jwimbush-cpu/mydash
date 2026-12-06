@@ -3,7 +3,7 @@
 A personal daily dashboard that installs as an app on Windows and Android. It shows:
 
 - **Weather** for a chosen city (default Arlington, VA): current conditions, wind and gusts, 24-hour and 7-day forecast, and National Weather Service alerts.
-- **Radar and wind maps**: animated NEXRAD radar for the U.S. (Iowa Environmental Mesonet) and a live wind map (Windy).
+- **Radar and wind maps**: animated radar for the U.S. over the last hour (NOAA MRMS) and a live wind map (Windy).
 - **Markets**: VTI, SPY, QQQ and DIA with one-month sparklines, plus bitcoin.
 - **News**: market, tech, world and U.S. headlines.
 - **New R&B and hip-hop releases** from music news sites.
@@ -19,7 +19,7 @@ It's a plain web app (HTML, CSS and JavaScript, no build step) that's also a Pro
 | --- | --- | --- |
 | Weather, wind | [Open-Meteo](https://open-meteo.com) (NOAA and other national models), fetched by the app | Every 15 minutes while open |
 | Weather alerts | [api.weather.gov](https://www.weather.gov/documentation/services-web-api) | Every 15 minutes |
-| Radar | NOAA NEXRAD via [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/ogc/) | Every 15 minutes |
+| Radar | NOAA's quality-controlled MRMS mosaic via [opengeo.ncep.noaa.gov](https://opengeo.ncep.noaa.gov/geoserver/web/) | Checked every 15 minutes |
 | Wind map | [Windy](https://www.windy.com) embed | Live |
 | Bitcoin | [CoinGecko](https://www.coingecko.com/en/api) | Every 15 minutes |
 | Stocks | Yahoo Finance (Stooq as a backup), fetched by the GitHub Action | Every 30 minutes |
