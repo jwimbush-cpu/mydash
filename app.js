@@ -430,21 +430,19 @@ function onSettingsClose() {
 
 
 // ---------- Pages (one per tab) ----------
-const PAGES = ["weather", "radar", "markets", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
+const PAGES = ["home", "weather", "radar", "markets", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
 function showPage(id) {
-  if (!PAGES.includes(id)) id = localStorage.getItem("mydash.page") || "weather";
-  if (!PAGES.includes(id)) id = "weather";
+  if (!PAGES.includes(id)) id = "home"; // the all-in-one dashboard opens first
   document.body.dataset.page = id;
-  document.querySelectorAll(".pages > section").forEach((s) => s.classList.toggle("current", s.id === id));
+  document.querySelectorAll(".pages > section").forEach((s) => s.classList.toggle("current", id === "home" || s.id === id));
   document.querySelectorAll(".tabs a").forEach((a) => {
     const on = a.dataset.page === id;
     a.classList.toggle("active", on);
     a.setAttribute("aria-selected", on);
     if (on) a.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   });
-  localStorage.setItem("mydash.page", id);
   window.scrollTo(0, 0);
-  if (id === "radar" && map) setTimeout(() => map.invalidateSize(), 50); // the map was hidden, so re-measure it
+  if ((id === "radar" || id === "home") && map) setTimeout(() => map.invalidateSize(), 50); // the map was hidden, so re-measure it
 }
 function initPages() {
   addEventListener("hashchange", () => showPage(location.hash.slice(1)));

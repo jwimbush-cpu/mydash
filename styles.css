@@ -81,6 +81,12 @@ h2 { font-size: 1.02rem; font-weight: 650; }
 .pages > section { display: none; grid-column: 1 / -1; animation: page-in .35s ease-out; }
 .pages > section.current { display: block; }
 .pages .map { height: min(62vh, 620px); }
+/* Home: every section at once, in the multi-column dashboard layout. */
+body[data-page="home"] .pages { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); grid-auto-flow: dense; max-width: 1500px; }
+body[data-page="home"] .pages > section { grid-column: auto; }
+body[data-page="home"] .pages > section.span-2 { grid-column: span 2; }
+body[data-page="home"] .pages .map { height: 420px; }
+@media (max-width: 720px) { body[data-page="home"] .pages > section.span-2 { grid-column: auto; } body[data-page="home"] .pages .map { height: 340px; } }
 @keyframes page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .span-2 { grid-column: span 2; }
 @media (max-width: 720px) { .span-2 { grid-column: auto; } .grid { grid-template-columns: 1fr; padding: .5rem .6rem 1rem; } }
@@ -179,6 +185,13 @@ dialog input, dialog select { font: inherit; color: var(--text); background: var
 body { background: transparent; }
 html { background: var(--bg); }
 
+/* Home: slow-moving aurora. */
+body[data-page="home"] #bg { background: #070b1a; }
+body[data-page="home"] #bg .fx1, body[data-page="home"] #bg .fx2, body[data-page="home"] #bg .fx3 { display: block; width: 70vmax; height: 70vmax; border-radius: 50%; filter: blur(60px); opacity: .55; }
+body[data-page="home"] #bg .fx1 { left: -20vmax; top: -25vmax; background: #2563eb; animation: float 22s ease-in-out infinite alternate; }
+body[data-page="home"] #bg .fx2 { right: -25vmax; top: 10vh; background: #9333ea; animation: float 28s ease-in-out infinite alternate-reverse; }
+body[data-page="home"] #bg .fx3 { left: 20vw; bottom: -40vmax; background: #059669; animation: float 25s ease-in-out infinite alternate; }
+
 /* Weather: day sky with drifting clouds and a glowing sun; at night, stars. */
 body[data-page="weather"] #bg { background: linear-gradient(180deg, #0b63c5 0%, #3b9be8 55%, #a5d8ff 100%); }
 body[data-page="weather"] #bg .fx1 { display: block; top: -12vmax; right: -8vmax; width: 34vmax; height: 34vmax; border-radius: 50%;
@@ -268,6 +281,7 @@ body[data-page="homes"] #bg .fx2 { display: block; left: 0; right: 0; bottom: 0;
 body[data-page="homes"] #bg .fx3 { display: block; left: 0; right: 0; top: 30vh; height: 20vh; filter: blur(8px); opacity: .5;
   background: radial-gradient(ellipse at 20% 50%, #fbcfe8, transparent 55%), radial-gradient(ellipse at 75% 40%, #fed7aa, transparent 50%); animation: drift 70s linear infinite; }
 
+@keyframes float { from { transform: translate(0, 0) scale(1); } to { transform: translate(12vw, 8vh) scale(1.15); } }
 @keyframes drift { from { transform: translateX(0); } to { transform: translateX(170vw); } }
 @keyframes pulse { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.08); opacity: 1; } }
 @keyframes twinkle { from { opacity: .35; } to { opacity: .9; } }
