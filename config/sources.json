@@ -34,12 +34,12 @@
       ] },
     { "name": "Tampa, FL", "match": "Tampa|Hillsborough",
       "feeds": [
-        { "name": "Bay News 9", "url": "https://www.baynews9.com/services/contentfeed.fl%7Ctampa%7Cnews.landing.rss" },
-        { "name": "ABC Action News", "url": "https://www.abcactionnews.com/news/local-news.rss" },
-        { "name": "FOX 13 Tampa Bay", "url": "https://www.fox13news.com/rss/category/news" },
+        { "name": "Bay News 9", "url": "https://www.baynews9.com/services/contentfeed.fl%7Ctampa%7Cnews.landing.rss", "filter": "Tampa|Hillsborough|Pinellas|Pasco|Polk|Manatee|Sarasota|Hernando|Citrus County|St\\. ?Pete|Clearwater|Brandon|Largo|Dunedin|Lakeland|Bradenton|Plant City|Riverview|Wesley Chapel|North Port|Venice|Bay Area|Florida" },
+        { "name": "ABC Action News", "url": "https://www.abcactionnews.com/news/local-news.rss", "filter": "Tampa|Hillsborough|Pinellas|Pasco|Polk|Manatee|Sarasota|Hernando|Citrus County|St\\. ?Pete|Clearwater|Brandon|Largo|Dunedin|Lakeland|Bradenton|Plant City|Riverview|Wesley Chapel|North Port|Venice|Bay Area|Florida" },
+        { "name": "FOX 13 Tampa Bay", "url": "https://www.fox13news.com/rss/category/news", "filter": "Tampa|Hillsborough|Pinellas|Pasco|Polk|Manatee|Sarasota|Hernando|Citrus County|St\\. ?Pete|Clearwater|Brandon|Largo|Dunedin|Lakeland|Bradenton|Plant City|Riverview|Wesley Chapel|North Port|Venice|Bay Area|Florida" },
         { "name": "St. Pete Catalyst", "url": "https://stpetecatalyst.com/feed/" },
-        { "name": "WFLA", "url": "https://www.wfla.com/feed/" },
-        { "name": "10 Tampa Bay (WTSP)", "url": "https://www.wtsp.com/feeds/syndication/rss/news/local" }
+        { "name": "WFLA", "url": "https://www.wfla.com/feed/", "filter": "Tampa|Hillsborough|Pinellas|Pasco|Polk|Manatee|Sarasota|Hernando|Citrus County|St\\. ?Pete|Clearwater|Brandon|Largo|Dunedin|Lakeland|Bradenton|Plant City|Riverview|Wesley Chapel|North Port|Venice|Bay Area|Florida" },
+        { "name": "10 Tampa Bay (WTSP)", "url": "https://www.wtsp.com/feeds/syndication/rss/news/local", "filter": "Tampa|Hillsborough|Pinellas|Pasco|Polk|Manatee|Sarasota|Hernando|Citrus County|St\\. ?Pete|Clearwater|Brandon|Largo|Dunedin|Lakeland|Bradenton|Plant City|Riverview|Wesley Chapel|North Port|Venice|Bay Area|Florida" }
       ], "query": "\"Tampa, FL\" OR \"Tampa, Florida\" OR \"Hillsborough County, Florida\" OR \"Hillsborough County, FL\" OR \"City of Tampa\" OR \"Tampa City Council\" -Buccaneers -Bucs -Lightning -Rays" }
   ] },
   "_futures": "Shown on the Markets tab when the U.S. stock market is closed.",

@@ -295,7 +295,7 @@ async function buildLocal() {
     const q = entry.query || `"${city}, ${st}" OR "${city}, ${stName}"`;
     let items = [], from = "";
     try {
-      items = parseBing(await get(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&qft=interval%3d%227%22&form=PTFTNR&format=rss&setlang=en-US&cc=US`));
+      items = parseBing(await get(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&qft=interval%3d%227%22&form=PTFTNR&format=rss&setlang=en-US&cc=US&mkt=en-US`));
       from = "bing";
     } catch (e) { errors.push(`local ${place} (Bing): ${e.message}`); }
     try { items = items.concat(parseGoogleNews(await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q + " when:3d")}&hl=en-US&gl=US&ceid=US:en`))); from += "+google"; }
