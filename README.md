@@ -7,7 +7,7 @@ A personal daily dashboard that installs as an app on Windows and Android. It sh
 - **Markets**: the S&P 500 and Dow Jones indexes, VTI and QQQ with one-month sparklines, plus bitcoin.
 - **News**: market, tech, world and U.S. headlines.
 
-Each section is its own page (tap the tabs or swipe on a phone), with an animated background themed to the page.
+The app opens on **Home**, an all-in-one view of every section. Each section is also its own page (tap the tabs or swipe on a phone), with an animated background themed to the page.
 - **New R&B and hip-hop releases** from music news sites.
 - **New single-family homes under $450k** in Tampa, FL (changeable in Settings, separate from the weather city): one-tap searches on Realtor.com and Zillow.
 
