@@ -16,7 +16,7 @@ const DEFAULTS = {
   ],
   homeArea: "Tampa, FL", // home search area, separate from the weather location
   redfinUrl: "", // optional saved-search link pasted by the user; stays on this device
-  // Commute addresses are typed in Settings and kept on this device only (the code is public).
+  // Commute addresses are typed on the Commute tab and kept on this device only (the code is public).
   commuteFrom: "Arlington, VA",
   commuteTo: "",
   commuteFromGeo: null, // { lat, lon, label } looked up from the address
@@ -488,8 +488,9 @@ let localPick = "";
 function newsPlaces() {
   const raw = (settings.newsPlaces || "").split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
   const out = raw.length ? raw : [settings.place.name, settings.homeArea].filter(Boolean);
-  return [...new Set(out)].slice(0, 5);
+  return [...new Set(out)].slice(0, MAX_NEWS_PLACES);
 }
+const MAX_NEWS_PLACES = 8;
 function localQuery(place) {
   const { city, state } = parseArea(place);
   const name = city || place.split(",")[0].trim();
@@ -547,7 +548,9 @@ async function renderLocalNews() {
   $("h2", el).textContent = "Local news";
   $(".src-filter", el).setAttribute("aria-label", "Choose a place");
   $(".src-filter", el).innerHTML = places.map((p) => `<button class="chip${p === pick ? " on" : ""}" data-place="${esc(p)}">📍 ${esc(p)}</button>`).join("")
-    + `<a class="chip" href="#settings" data-open-settings>＋ Edit places</a>`;
+    + (places.length < MAX_NEWS_PLACES ? `<button class="chip" type="button" data-local-add>＋ Add place</button>` : "")
+    + (places.length > 1 ? `<button class="chip" type="button" data-local-remove="${esc(pick)}" title="Remove ${esc(pick)} from your places">✕ Remove ${esc(pick)}</button>` : "")
+    + `<div class="wx-add local-add" hidden><input type="search" placeholder="Search a city, e.g. Raleigh, NC" autocomplete="off" aria-label="Search a city to add"><ul class="results"></ul></div>`;
   const ol = $("ol", el);
   ol.innerHTML = `<li class="muted">Finding news for ${esc(pick)}…</li>`;
   try {
@@ -574,9 +577,29 @@ async function renderLocalNews() {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("#news-local [data-place]");
   if (b) { localPick = b.dataset.place; renderLocalNews(); return; }
-  const s = e.target.closest("[data-open-settings]");
-  if (s) { e.preventDefault(); $("#settingsBtn")?.click(); setTimeout(() => $("#newsPlaces")?.focus(), 100); }
+  if (e.target.closest("#news-local [data-local-add]")) {
+    const add = $("#news-local .local-add");
+    add.hidden = !add.hidden;
+    if (!add.hidden) $("input", add).focus();
+    return;
+  }
+  const rm = e.target.closest("#news-local [data-local-remove]");
+  if (rm) { setNewsPlaces(newsPlaces().filter((p) => p !== rm.dataset.localRemove)); localPick = ""; renderLocalNews(); return; }
+  const res = e.target.closest("#news-local .results [data-geo]");
+  if (res) {
+    const name = JSON.parse(res.dataset.geo).name;
+    const now = newsPlaces();
+    if (!now.some((p) => p.toLowerCase() === name.toLowerCase())) setNewsPlaces([...now, name].slice(0, MAX_NEWS_PLACES));
+    localPick = now.find((p) => p.toLowerCase() === name.toLowerCase()) || name;
+    renderLocalNews();
+  }
 });
+// The Local tab's places are kept as one ";"-separated list on this device. Saving the whole list
+// (the defaults included) means adding a place never drops the ones already shown.
+function setNewsPlaces(places) {
+  settings.newsPlaces = places.join("; ");
+  saveSettings();
+}
 
 // Source filter chips on a news page.
 document.addEventListener("click", (e) => {
@@ -740,6 +763,46 @@ async function loadBitcoin() {
   renderTiles();
 }
 
+// ---------- Editing a tab's own settings (commute, home search, teams, watchlist) ----------
+// Each tab has a small "✎ Edit" panel; what's typed there is saved on this device only.
+function fillTabForms() {
+  for (const k of ["commuteFrom", "commuteTo", "homeArea", "redfinUrl", "homeMax", "sportsTeams", "watchStocks", "watchCrypto"]) {
+    const el = $("#" + k);
+    if (el) el.value = settings[k] ?? "";
+  }
+}
+function openTabEdit(page, focus) {
+  const box = { commute: "#commuteEdit", homes: "#homesEdit", sports: "#sportsEdit", markets: "#watchEdit" }[page];
+  if (document.body.dataset.page !== page) location.hash = page;
+  setTimeout(() => { $(box).open = true; focus && $(focus)?.focus(); }, 60);
+}
+document.addEventListener("submit", (e) => {
+  const form = e.target.closest(".tab-form");
+  if (!form) return;
+  e.preventDefault();
+  const v = (id) => $("#" + id).value.trim();
+  const kind = form.dataset.edit;
+  if (kind === "commute") {
+    settings.commuteFrom = v("commuteFrom") || DEFAULTS.commuteFrom;
+    settings.commuteTo = v("commuteTo");
+    saveSettings(); loadCommute().then(renderBrief);
+  } else if (kind === "homes") {
+    settings.homeArea = v("homeArea") || DEFAULTS.homeArea;
+    settings.homeMax = Number(v("homeMax")) || DEFAULTS.homeMax;
+    settings.redfinUrl = isRedfinUrl(v("redfinUrl")) ? v("redfinUrl") : "";
+    saveSettings(); renderHomes();
+  } else if (kind === "sports") {
+    settings.sportsTeams = v("sportsTeams");
+    saveSettings(); renderSports();
+  } else if (kind === "watch") {
+    settings.watchStocks = v("watchStocks");
+    settings.watchCrypto = v("watchCrypto");
+    saveSettings(); renderWatchlist(); syncAlertPrefs?.();
+  }
+  fillTabForms();
+  form.closest("details").open = false;
+});
+
 // ---------- Home tiles: small at-a-glance numbers ----------
 let lastGas = null; // { price, change } of the U.S. weekly average, when there's an EIA key
 function setTile(id, value, sub, cls = "") {
@@ -804,7 +867,7 @@ function renderHomes() {
   }
   $("#homeLinks").innerHTML = links.length
     ? links.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n} <span>open ↗</span></a>`).join("")
-    : `<p class="muted">Set the home search area in Settings as "City, ST", for example Tampa, FL.</p>`;
+    : `<p class="muted">Set the search area under ✎ Edit home search as "City, ST", for example Tampa, FL.</p>`;
 }
 const isRedfinUrl = (u) => /^https:\/\/(www\.)?redfin\.com\//i.test(u || "");
 // "Tampa, FL" or "Tampa, Florida" -> { city: "Tampa", state: "FL" }
@@ -840,8 +903,8 @@ async function loadCommute() {
   const { commuteFrom: from, commuteTo: to } = settings;
   if (!to) {
     body.classList.remove("loading");
-    body.innerHTML = `<p>Add your work address to see your commute.</p><button class="btn primary" id="commuteSetup">Set commute in Settings</button>`;
-    $("#commuteSetup").onclick = () => { openSettings(); $("#commuteTo").focus(); };
+    body.innerHTML = `<p>Add your work address to see your commute.</p><button class="btn primary" id="commuteSetup">Add work address</button>`;
+    $("#commuteSetup").onclick = () => openTabEdit("commute", "#commuteTo");
     $("#trafficMap").hidden = true;
     return;
   }
@@ -887,7 +950,7 @@ async function renderWatchlist() {
   const stocks = list(settings.watchStocks).map((x) => x.toUpperCase());
   const coins = list(settings.watchCrypto);
   if (!stocks.length && !coins.length) {
-    box.innerHTML = `<p class="muted">Add stocks or crypto to your watchlist in Settings.</p>`; return;
+    box.innerHTML = `<p class="muted">Add stocks or crypto with ✎ Edit watchlist above.</p>`; return;
   }
   const rows = [];
   if (coins.length) {
@@ -950,7 +1013,7 @@ function renderSports() {
   }
   const opened = [...body.querySelectorAll("li.game.open")].map((li) => li.dataset.game);
   body.innerHTML = groups.map(([title, gs]) => `<h3 class="sub">${esc(title)}</h3>${gamesHtml(gs, picks)}`).join("") +
-    (picks.length ? "" : `<p class="muted">Pick your teams in Settings to see their games here too.</p>`);
+    (picks.length ? "" : `<p class="muted">Add your teams with ✎ Your teams above to see their games here too.</p>`);
   // Games that were open stay open (with fresh details) after the automatic refresh.
   opened.forEach((id) => { const li = body.querySelector(`li.game[data-game="${CSS.escape(id)}"]`); if (li) openGame(li); });
 }
@@ -1258,12 +1321,7 @@ function openSettings() {
   $("#tempUnit").value = settings.tempUnit;
   $("#theme").value = settings.theme || "auto";
   $("#windUnit").value = settings.windUnit;
-  $("#homeMax").value = settings.homeMax;
-  $("#homeArea").value = settings.homeArea;
-  $("#redfinUrl").value = settings.redfinUrl;
-  $("#commuteFrom").value = settings.commuteFrom;
-  $("#commuteTo").value = settings.commuteTo;
-  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey", "nlrKey", "newsPlaces", "googleClientId", "msClientId"]) $("#" + k).value = settings[k];
+  for (const k of ["eiaKey", "nlrKey", "googleClientId", "msClientId"]) $("#" + k).value = settings[k];
   $("#alertsOn").checked = settings.alertsOn;
   $("#alertMove").value = settings.alertMove;
   $("#finnhubKey").value = settings.finnhubKey;
@@ -1325,7 +1383,7 @@ document.addEventListener("click", (e) => {
   if (res) applyPlace(JSON.parse(res.dataset.geo));
 });
 document.addEventListener("input", (e) => {
-  if (!e.target.matches("#wxPlaces .wx-add input")) return;
+  if (!e.target.matches("#wxPlaces .wx-add input, #news-local .local-add input")) return;
   clearTimeout(wxSearchTimer);
   const q = e.target.value, ul = e.target.nextElementSibling;
   wxSearchTimer = setTimeout(async () => {
@@ -1393,13 +1451,7 @@ async function onSettingsClose() {
   settings.theme = $("#theme").value;
   window.applyTheme?.(settings.theme);
   settings.windUnit = $("#windUnit").value;
-  settings.homeMax = Number($("#homeMax").value) || DEFAULTS.homeMax;
-  settings.homeArea = $("#homeArea").value.trim() || DEFAULTS.homeArea;
-  const rf = $("#redfinUrl").value.trim();
-  settings.redfinUrl = isRedfinUrl(rf) ? rf : "";
-  settings.commuteFrom = $("#commuteFrom").value.trim() || DEFAULTS.commuteFrom;
-  settings.commuteTo = $("#commuteTo").value.trim();
-  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey", "nlrKey", "newsPlaces", "googleClientId", "msClientId"]) settings[k] = $("#" + k).value.trim();
+  for (const k of ["eiaKey", "nlrKey", "googleClientId", "msClientId"]) settings[k] = $("#" + k).value.trim();
   settings.alertMove = Number($("#alertMove").value) || DEFAULTS.alertMove;
   settings.alertsOn = $("#alertsOn").checked;
   if (settings.alertsOn && "Notification" in window && Notification.permission === "default") {
@@ -1553,6 +1605,7 @@ dedupeWxPlaces();
 initShell();
 initPages();
 renderWxPlaces();
+fillTabForms();
 syncAlertPrefs();
 renderHomes();
 initMap();

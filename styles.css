@@ -625,3 +625,19 @@ main.pages { view-transition-name: pages; }
 @media (prefers-reduced-motion: reduce) { .loading, .skel { animation: none; } .tile, #pageTabs { transition: none; } }
 body[data-page="home"] .pages > section#tiles { display: grid; }
 @media (min-width: 721px) { .topbar { height: 64px; padding-block: 0; } .tabs { top: 64px; } }
+
+/* "✎ Edit" panels on each tab (commute, home search, teams, watchlist). */
+.tab-edit { margin: -.2rem 0 .8rem; }
+.tab-edit summary { display: inline-flex; cursor: pointer; list-style: none; font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: .2rem .7rem; }
+.tab-edit summary::-webkit-details-marker { display: none; }
+.tab-edit summary:hover, .tab-edit[open] summary { color: var(--text); border-color: var(--accent); }
+.tab-form { display: grid; gap: .6rem; margin-top: .6rem; padding: .8rem; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--card-2) 85%, transparent); }
+.tab-form label { display: grid; gap: .3rem; font-size: .82rem; color: var(--muted); }
+.tab-form input { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .45rem .6rem; width: 100%; }
+.tab-form .fine { margin: 0; }
+body[data-page="home"] .tab-edit { display: none; } /* edit on the tab itself */
+/* Local tab: add a place */
+.src-filter .local-add { flex-basis: 100%; }
+.src-filter .local-add input { width: min(100%, 360px); font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .45rem .6rem; }
+.src-filter .local-add .results { list-style: none; margin: .3rem 0 0; padding: 0; background: var(--card); border-radius: 10px; max-width: 360px; }
+.src-filter .local-add .results button { background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; padding: .45rem .7rem; text-align: left; width: 100%; }
