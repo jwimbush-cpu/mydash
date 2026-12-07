@@ -9,6 +9,7 @@ const config = JSON.parse(await readFile(new URL("../config/sources.json", impor
 const UA = "Mozilla/5.0 (compatible; mydash-feed-builder/1.0; personal dashboard)";
 const errors = [];
 const feedCounts = [];
+const imageLog = [];
 
 async function get(url, { timeout = 15000 } = {}) {
   const res = await fetch(url, {
@@ -112,7 +113,17 @@ async function buildSection(key, sec) {
 
 // Many feeds (TechCrunch, CNBC, CBS, Al Jazeera, DW...) send no picture. For the stories
 // actually shown, read the article page's own preview image (og:image), a few at a time.
+async function imageWorks(u) {
+  try {
+    const r = await fetch(u, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", accept: "image/avif,image/webp,image/*,*/*;q=0.8" }, signal: AbortSignal.timeout(8000) });
+    const ok = r.ok && /^image\//i.test(r.headers.get("content-type") || "");
+    r.body?.cancel().catch(() => {});
+    return ok;
+  } catch { return false; }
+}
 async function addPageImages(items) {
+  // Some outlets' feed pictures can't be shown on other sites; check each one and drop those.
+  await Promise.all(items.filter((i) => i.image).map(async (i) => { if (!(await imageWorks(i.image))) { imageLog.push(`blocked ${i.source}: ${i.image.slice(0, 80)}`); i.image = ""; } }));
   const todo = items.filter((i) => !i.image);
   let found = 0;
   const work = async () => {
@@ -126,7 +137,7 @@ async function addPageImages(items) {
           const c = t.match(/content=["']([^"']+)["']/i);
           let u = c ? decode(c[1]) : "";
           if (u.startsWith("//")) u = "https:" + u;
-          if (goodImage(u)) { i.image = u; found++; break; }
+          if (goodImage(u) && (await imageWorks(u))) { i.image = u; found++; break; }
         }
       } catch { /* no picture is fine */ }
     }
@@ -314,5 +325,6 @@ await writeFile(path.join(outDir, "feed.json"), JSON.stringify(out));
 console.log(`Wrote ${path.join(outDir, "feed.json")}: ${stocks.length} quotes, ` +
   sectionEntries.map(([k, s]) => `${k}=${s.items.length}`).join(" ") +
   ` pageImages=${pageImages} sports=${sports.length} quote=${quoteOfDay ? "yes" : "no"} previews=${(out.sections.music?.items || []).filter((i) => i.preview).length}`);
+if (imageLog.length) console.log("Pictures:\n  " + imageLog.slice(0, 15).join("\n  "));
 console.log("Fresh items per source:\n  " + feedCounts.join("\n  "));
 if (errors.length) console.log("Problems:\n  " + errors.join("\n  "));
