@@ -296,9 +296,9 @@ dialog input, dialog select { font: inherit; color: var(--text); background: var
 .foot { display: flex; justify-content: center; gap: 1rem; color: var(--muted); font-size: .78rem; padding: 0 1rem 1.5rem; }
 #offline { color: var(--warn); }
 /* Darken the street map in dark mode so it matches the app (radar colors stay true). */
-@media (prefers-color-scheme: dark) {
-  .basemap { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4); }
-}
+/* City names drawn above the radar: a soft halo keeps them readable over bright rain colors. */
+.map-labels { filter: drop-shadow(0 0 1.5px rgb(255 255 255 / .9)) contrast(1.15); }
+@media (prefers-color-scheme: dark) { .map-labels { filter: drop-shadow(0 0 1.5px rgb(0 0 0 / .9)) brightness(1.2); } }
 /* Crossfade between radar frames instead of blinking. */
 .radar-frame { transition: opacity .25s linear; }
 

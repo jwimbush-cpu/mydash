@@ -236,11 +236,15 @@ function initMap() {
   const { lat, lon } = settings.place;
   if (!map) {
     map = L.map("radarMap", { zoomControl: true, attributionControl: true }).setView([lat, lon], 7);
-    // OpenStreetMap's standard tiles: free with attribution, no key. (CARTO's basemaps now need a key.)
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 12, className: "basemap",
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    // Esri's plain gray canvas (light or dark to match the device) with its city and road labels in a
+    // separate layer drawn ABOVE the radar, so names stay readable through the rain colors. No key needed.
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches ? "Dark" : "Light";
+    const esri = (name) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${dark}_Gray_${name}/MapServer/tile/{z}/{y}/{x}`;
+    const attribution = 'Map &copy; <a href="https://www.esri.com/">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors';
+    L.tileLayer(esri("Base"), { maxZoom: 12, attribution }).addTo(map);
+    map.createPane("labels");
+    Object.assign(map.getPane("labels").style, { zIndex: 650, pointerEvents: "none" });
+    L.tileLayer(esri("Reference"), { maxZoom: 12, pane: "labels", className: "map-labels" }).addTo(map);
     L.circleMarker([lat, lon], { radius: 6, color: "#38bdf8", weight: 2, fillOpacity: 0.8 }).addTo(map);
   } else {
     map.setView([lat, lon], map.getZoom());
@@ -254,7 +258,7 @@ function initMap() {
 // layers are only rebuilt when a new scan is published, so the map never blanks out.
 const NOAA_WMS = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows";
 const RADAR_MINUTES = 60, RADAR_STEP_MIN = 5;
-const RADAR_OPACITY = 0.7;
+const RADAR_OPACITY = 0.75;
 let radarLatest = 0;
 function waitForTiles(layer, ms = 10000) {
   return new Promise((resolve) => {
@@ -298,6 +302,7 @@ async function loadRadar() {
     layers: "conus_bref_qcd", format: "image/png", transparent: true, version: "1.1.1",
     ...(f.iso ? { time: f.iso } : {}),
     opacity: 0, maxZoom: 12, zIndex: 10, className: "radar-frame",
+    detectRetina: true, // ask NOAA for 2x-size images on high-resolution screens (phones, laptops)
     updateWhenZooming: false, keepBuffer: 4,
     attribution: '<a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a> radar',
   }).addTo(map));
