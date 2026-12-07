@@ -442,7 +442,8 @@ for (const i of localItems) { if (!i.image && i.thumb && (await imageWorks(i.thu
 // Searched stories that still have no picture are left out (Google News links hide the outlet's
 // page, so there's no picture to find); the area outlets' own stories always stay.
 for (const [k, list] of Object.entries(local)) {
-  local[k] = list.filter((i) => i.image || !i.searched);
+  // Also skip searched stories in other languages (search sometimes returns foreign outlets).
+  local[k] = list.filter((i) => !i.searched || (i.image && !/[^\x00-\x7F‘’“”—–…éèáíóúñ·•]/.test(i.title)));
   for (const i of local[k]) delete i.searched;
   // Lead with the newest story that has a picture.
   const n = local[k].findIndex((i) => i.image); if (n > 0) local[k].unshift(...local[k].splice(n, 1));
