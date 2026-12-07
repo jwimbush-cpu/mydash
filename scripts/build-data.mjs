@@ -265,9 +265,11 @@ async function addGameDetails(games) {
 const STATE_NAMES = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming" };
 async function buildLocal() {
   const out = {};
-  await Promise.all((config.localNews?.places || []).map(async (place) => {
+  await Promise.all((config.localNews?.places || []).map(async (entry) => {
+    const place = entry.name || entry;
     const [city, st] = place.split(",").map((x) => x.trim());
-    const q = `"${city}" ${STATE_NAMES[(st || "").toUpperCase()] || st || ""} when:3d`.trim();
+    const stName = STATE_NAMES[(st || "").toUpperCase()] || st || "";
+    const q = `${entry.query || `"${city}, ${st}" OR "${city}, ${stName}"`} when:3d`;
     try {
       const xml = await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`);
       const seen = new Set();
@@ -279,7 +281,7 @@ async function buildLocal() {
         return { title, link: stripTags(tag(b, "link")), source, date: date ? new Date(date).toISOString() : null };
       }).filter((i) => {
         const k = i.title.toLowerCase().slice(0, 60);
-        if (!i.title || !/^https:/.test(i.link) || seen.has(k)) return false;
+        if (!i.title || !/^https:/.test(i.link) || seen.has(k) || /obituar|legacy\.com|^legacy/i.test(`${i.title} ${i.source}`)) return false;
         seen.add(k); return true;
       }).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).slice(0, 30);
     } catch (e) { errors.push(`local ${place}: ${e.message}`); }

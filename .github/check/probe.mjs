@@ -32,10 +32,10 @@ if (await page.$(".game[data-game]")) {
   await page.click(".game[data-game]"); await page.waitForTimeout(4000);
   console.log("CHECK gameDetail", await txt(".gdetail"));
 } else console.log("CHECK no games");
-await page.goto("https://jwimbush-cpu.github.io/mydash/#gas"); await page.waitForTimeout(15000);
+await page.goto("https://jwimbush-cpu.github.io/mydash/#gas"); await page.waitForTimeout(45000);
 console.log("CHECK gas", await txt("#stationList"));
 await page.click('#stationNear .seg-btn');
-await page.click('#stationKind [data-kind="ev"]'); await page.waitForTimeout(6000);
+await page.click('#stationKind [data-kind="ev"]'); await page.waitForTimeout(12000);
 console.log("CHECK ev", await txt("#stationList"));
 const shot = await page.screenshot({ type: "jpeg", quality: 45 });
 console.log("CHECK shotlen", shot.length);

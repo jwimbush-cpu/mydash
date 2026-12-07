@@ -21,7 +21,10 @@
     }
   ],
   "_localNews": "Local news built on the server for these public default places only. Places added in the app's Settings stay on the device, and the app looks those up itself.",
-  "localNews": { "places": ["Arlington, VA", "Tampa, FL"] },
+  "localNews": { "places": [
+    { "name": "Arlington, VA", "query": "\"Arlington, VA\" OR \"Arlington County\" OR \"Arlington, Virginia\" OR ARLnow" },
+    { "name": "Tampa, FL", "query": "\"Tampa, FL\" OR \"Tampa, Florida\" OR \"Tampa Bay\" OR \"Hillsborough County\"" }
+  ] },
   "_futures": "Shown on the Markets tab when the U.S. stock market is closed.",
   "futures": [
     {

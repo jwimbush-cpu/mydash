@@ -364,7 +364,9 @@ function switchMap(kind) {
 
 // ---------- Shared data feed (built by the GitHub Action) ----------
 let feed = null;
-async function loadFeed() {
+let feedReady = null;
+function loadFeed() { return (feedReady = loadFeedNow()); }
+async function loadFeedNow() {
   try {
     feed = await getJSON(`data/feed.json?t=${Date.now()}`, { cache: "no-store" });
   } catch {
@@ -492,7 +494,12 @@ async function renderLocalNews() {
   const ol = $("ol", el);
   ol.innerHTML = `<li class="muted">Finding news for ${esc(pick)}…</li>`;
   try {
-    const built = feed?.local?.[pick];
+    if (!feed) await feedReady?.catch(() => {});
+    if (run !== localRun) return;
+    // "Arlington, Virginia" and "arlington, va" both match the built "Arlington, VA".
+    const norm = (x) => { const a = parseArea(x); return a.city ? `${a.city},${a.state}`.toLowerCase() : x.toLowerCase().replace(/\s+/g, ""); };
+    const builtKey = Object.keys(feed?.local || {}).find((k) => norm(k) === norm(pick));
+    const built = builtKey && feed.local[builtKey];
     const items = built?.length ? built.map((i) => ({ ...i, inTitle: true })) : await gdeltFetch(pick);
     if (run !== localRun) return;
     const { name } = localQuery(pick);
@@ -927,7 +934,9 @@ async function loadGas() {
 // Free station-by-station gas prices aren't available from any open source, so each gas station
 // links to GasBuddy for its price. EV chargers come with the pricing their network reports.
 const OVERPASS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
-const stationCache = new Map(); // key -> { at, items }
+const STATION_CACHE = "mydash.stations.v1";
+const stationCache = new Map(Object.entries((() => { try { return JSON.parse(localStorage.getItem(STATION_CACHE) || "{}"); } catch { return {}; } })()));
+let stationRun = 0;
 let stationKind = "gas", stationMap = null, stationLayer = null, stationNear = "place";
 function milesBetween(a, b) {
   const R = 3958.8, r = Math.PI / 180;
@@ -943,17 +952,18 @@ function stationOrigins() {
   if (w?.lat) out.push({ id: "work", label: "Work", lat: w.lat, lon: w.lon });
   return out;
 }
+async function overpassOne(url, query) {
+  const r = await fetch(`${url}?data=${encodeURIComponent(query)}`, { signal: AbortSignal.timeout(25000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const j = JSON.parse(await r.text()); // a busy server answers with an error page, which fails here
+  if (!Array.isArray(j.elements)) throw new Error("no data");
+  return j;
+}
 async function overpass(query) {
-  let last;
-  for (const url of OVERPASS) {
-    try {
-      const r = await fetch(`${url}?data=${encodeURIComponent(query)}`, { signal: AbortSignal.timeout(20000) });
-      const t = await r.text();
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return JSON.parse(t); // a busy server answers with an HTML page, which fails here and tries the next one
-    } catch (e) { last = e; }
-  }
-  throw last || new Error("no map server answered");
+  try { return await Promise.any(OVERPASS.slice(0, 2).map((u) => overpassOne(u, query))); }
+  catch {}
+  for (const u of OVERPASS.slice(2)) { try { return await overpassOne(u, query); } catch {} }
+  throw new Error("the free map servers are busy");
 }
 async function gasStations(o) {
   const d = await overpass(`[out:json][timeout:25];nwr["amenity"="fuel"](around:8000,${o.lat},${o.lon});out center 60;`);
@@ -984,20 +994,25 @@ async function loadStations() {
   const o = origins.find((x) => x.id === stationNear) || origins[0];
   $("#stationNear").innerHTML = origins.map((x) => `<button class="seg-btn${x.id === o.id ? " active" : ""}" data-near="${x.id}">Near ${esc(x.label)}</button>`).join("");
   document.querySelectorAll("#stationKind .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.kind === stationKind));
-  const key = `${stationKind}:${o.lat.toFixed(3)},${o.lon.toFixed(3)}`;
-  box.innerHTML = `<p class="muted">Finding ${stationKind === "gas" ? "gas stations" : "EV chargers"}…</p>`;
+  const kind = stationKind, run = ++stationRun;
+  const key = `${kind}:${o.lat.toFixed(3)},${o.lon.toFixed(3)}`;
+  box.innerHTML = `<p class="muted">Finding ${kind === "gas" ? "gas stations" : "EV chargers"}…</p>`;
   let items;
   try {
     const hit = stationCache.get(key);
-    if (hit && Date.now() - hit.at < 30 * 60e3) items = hit.items;
+    // Stations rarely change: gas stations are kept for a week, chargers (and their prices) for a day.
+    if (hit && Date.now() - hit.at < (kind === "gas" ? 7 * 864e5 : 864e5)) items = hit.items;
     else {
-      items = await (stationKind === "gas" ? gasStations(o) : evStations(o));
+      items = await (kind === "gas" ? gasStations(o) : evStations(o));
       stationCache.set(key, { at: Date.now(), items });
+      try { localStorage.setItem(STATION_CACHE, JSON.stringify(Object.fromEntries([...stationCache].slice(-8)))); } catch {}
     }
   } catch (e) {
-    box.innerHTML = `<p class="error">Couldn't load ${stationKind === "gas" ? "gas stations" : "EV chargers"} right now (${esc(e.message)}). Try again in a minute.</p>`;
+    if (run !== stationRun) return;
+    box.innerHTML = `<p class="error">Couldn't load ${kind === "gas" ? "gas stations" : "EV chargers"} right now (${esc(e.message)}). Try again in a minute.</p>`;
     return;
   }
+  if (run !== stationRun) return;
   items = items.map((x) => ({ ...x, mi: milesBetween(o, x) })).sort((a, b) => a.mi - b.mi).slice(0, 25);
   drawStationMap(o, items);
   if (!items.length) { box.innerHTML = `<p class="muted">Nothing found within about 5 miles.</p>`; return; }
