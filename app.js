@@ -283,12 +283,12 @@ async function loadFeed() {
   renderStocks();
 }
 // News: a compact list on Home; on its own tab, a lead story and picture cards with a source filter.
-const hue = (t) => [...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const hue = (t) => Math.round(([...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) * 137.508) % 360);
 const initials = (t) => String(t).split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
 function newsSummary(i) {
   let t = String(i.summary || "").replace(/\s+/g, " ").trim();
   if (t.toLowerCase().startsWith(i.title.toLowerCase())) t = t.slice(i.title.length).trim();
-  t = t.replace(/(continue reading|read more|the post .* appeared first on .*)\.?…?$/i, "").trim();
+  t = t.replace(/(?<=[.!?…])\s*The post .*$/, "").replace(/\s*(continue reading|read more)\W*$/i, "").trim();
   return t.length > 220 ? t.slice(0, 217).replace(/\s+\S*$/, "") + "…" : t;
 }
 function newsItem(i, key, n) {
@@ -298,7 +298,7 @@ function newsItem(i, key, n) {
     <div class="pic" style="--h:${hue(i.source)}">${pic ? `<img src="${esc(safeUrl(pic))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>` : ""}<span>${esc(initials(i.source))}</span></div>
     <div class="txt">
       <div class="meta"><span class="src" style="--h:${hue(i.source)}">${esc(i.source)}</span>${i.date ? `<span>${ago(i.date)}</span>` : ""}</div>
-      <a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener">${esc(i.title)}</a>
+      <a class="ttl" href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener">${esc(i.title)}</a>
       ${sum ? `<p class="sum">${esc(sum)}</p>` : ""}
       ${key === "music" ? musicLinks(i) : ""}
     </div></li>`;
