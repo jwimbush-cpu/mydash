@@ -248,6 +248,9 @@ function initMap() {
     Object.assign(map.getPane("labels").style, { zIndex: 650, pointerEvents: "none" });
     L.tileLayer(esri("Reference"), { maxZoom: 12, pane: "labels", className: "map-labels" }).addTo(map);
     L.circleMarker([lat, lon], { radius: 7, color: "#fff", weight: 2.5, fillColor: "#0ea5e9", fillOpacity: 1, pane: "labels" }).addTo(map); // your spot, above the radar
+    // Zooming in past the national map's detail (or panning to another radar's area) switches radar source.
+    let t = null;
+    map.on("moveend", () => { clearTimeout(t); t = setTimeout(async () => { if ((await radarSource()).key !== radarKey) loadRadar(); }, 500); });
   } else {
     map.setView([lat, lon], map.getZoom());
     map.eachLayer((l) => l instanceof L.CircleMarker && l.setLatLng([lat, lon]));
@@ -261,7 +264,32 @@ function initMap() {
 const NOAA_WMS = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows";
 const RADAR_MINUTES = 60, RADAR_STEP_MIN = 5;
 const RADAR_OPACITY = 0.75;
-let radarLatest = 0;
+// Zoomed in, the national mosaic's 1 km squares look blocky. From this zoom on, the map uses the
+// nearest radar's own "super-resolution" scan instead (250 m steps, about 4x finer), from the same
+// NOAA server. The nearest radar comes from the Weather Service's point lookup for the map center.
+const RADAR_CLOSE_ZOOM = 8;
+const radarSiteCache = new Map();
+let radarLatest = 0, radarKey = "";
+async function radarSiteAt(lat, lon) {
+  const k = `${lat.toFixed(1)},${lon.toFixed(1)}`;
+  if (!radarSiteCache.has(k)) {
+    radarSiteCache.set(k, getJSON(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { accept: "application/geo+json" } })
+      .then((d) => /^K[A-Z]{3}$/.test(d.properties?.radarStation || "") ? d.properties.radarStation.toLowerCase() : "")
+      .catch(() => ""));
+  }
+  return radarSiteCache.get(k);
+}
+const RADAR_NATIONAL = { key: "conus", url: NOAA_WMS, layer: "conus_bref_qcd", label: "", tolerance: 3,
+  attribution: '<a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a> radar' };
+async function radarSource() {
+  const national = RADAR_NATIONAL;
+  if (!map || map.getZoom() < RADAR_CLOSE_ZOOM) return national;
+  const c = map.getCenter();
+  const site = await radarSiteAt(c.lat, c.lng);
+  if (!site) return national;
+  return { key: site, url: `https://opengeo.ncep.noaa.gov/geoserver/${site}/ows`, layer: `${site}_sr_bref`, label: site.toUpperCase(), tolerance: 6,
+    attribution: `NOAA NEXRAD ${site.toUpperCase()} radar` };
+}
 function waitForTiles(layer, ms = 10000) {
   return new Promise((resolve) => {
     if (layer._map && !layer.isLoading()) return resolve();
@@ -270,10 +298,13 @@ function waitForTiles(layer, ms = 10000) {
     layer.on("load", done);
   });
 }
-async function radarTimes() {
-  const res = await fetch(`${NOAA_WMS}?service=wms&version=1.3.0&request=GetCapabilities`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+async function radarTimes(src = RADAR_NATIONAL) {
+  const res = await fetch(`${src.url}?service=wms&version=1.3.0&request=GetCapabilities`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const xml = await res.text();
+  let xml = await res.text();
+  // A radar's server lists several products; use the time list of the one shown.
+  const at = xml.indexOf(`<Name>${src.layer}</Name>`);
+  if (at > 0) xml = xml.slice(at);
   const m = xml.match(/<Dimension[^>]*name="time"[^>]*>([^<]+)</);
   if (!m) throw new Error("no time list");
   const all = m[1].split(",").map((t) => t.trim()).filter(Boolean).sort();
@@ -284,34 +315,44 @@ async function radarTimes() {
     const target = newest - back * 60000;
     let best = null;
     for (const t of all) if (!best || Math.abs(Date.parse(t) - target) < Math.abs(Date.parse(best) - target)) best = t;
-    if (best && Math.abs(Date.parse(best) - target) < 3 * 60000 && !picks.includes(best)) picks.push(best);
+    if (best && Math.abs(Date.parse(best) - target) < src.tolerance * 60000 && !picks.includes(best)) picks.push(best);
   }
   return picks;
 }
+let radarRun = 0;
 async function loadRadar() {
+  const run = ++radarRun;
   $("#radarNote").textContent = settings.place.country && settings.place.country !== "US"
     ? "Radar covers the U.S. only. Use the Wind tab for other places." : "";
+  let src = await radarSource();
   let times;
-  try { times = await radarTimes(); }
+  try { times = await radarTimes(src); }
   catch (e) {
-    if (radarLayers.length) return; // keep what's on screen
-    times = [null]; // fall back to the newest scan only
+    if (src.key !== "conus") { // the close-up radar didn't answer: use the national map
+      src = RADAR_NATIONAL;
+      try { times = await radarTimes(src); } catch { times = null; }
+    }
+    if (!times) {
+      if (radarLayers.length) return; // keep what's on screen
+      times = [null]; // fall back to the newest scan only
+    }
   }
   const latest = times[times.length - 1] ? Date.parse(times[times.length - 1]) : Date.now();
-  if (latest === radarLatest && radarLayers.length) return; // nothing new yet
-  const frames = times.map((t) => ({ time: t ? Date.parse(t) : Date.now(), iso: t }));
-  const layers = frames.map((f) => L.tileLayer.wms(NOAA_WMS, {
-    layers: "conus_bref_qcd", format: "image/png", transparent: true, version: "1.1.1",
+  if (latest === radarLatest && src.key === radarKey && radarLayers.length) return; // nothing new yet
+  const frames = times.map((t) => ({ time: t ? Date.parse(t) : Date.now(), iso: t, label: src.label }));
+  const layers = frames.map((f) => L.tileLayer.wms(src.url, {
+    layers: src.layer, format: "image/png", transparent: true, version: "1.1.1",
     ...(f.iso ? { time: f.iso } : {}),
     opacity: 0, maxZoom: 12, zIndex: 10, className: "radar-frame",
     detectRetina: true, // ask NOAA for 2x-size images on high-resolution screens (phones, laptops)
     updateWhenZooming: false, keepBuffer: 4,
-    attribution: '<a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a> radar',
+    attribution: src.attribution,
   }).addTo(map));
   // Keep the old frames on screen until the newest new frame has loaded, then swap.
   await waitForTiles(layers[layers.length - 1]);
+  if (run !== radarRun) { layers.forEach((l) => map.removeLayer(l)); return; } // a newer request took over
   const old = radarLayers;
-  radarLayers = layers; radarFrames = frames; radarLatest = latest;
+  radarLayers = layers; radarFrames = frames; radarLatest = latest; radarKey = src.key;
   $("#radarSlider").max = frames.length - 1;
   showFrame(radarTimer ? Math.min(radarIdx, frames.length - 1) : frames.length - 1);
   setTimeout(() => old.forEach((l) => map.removeLayer(l)), 400);
@@ -322,7 +363,8 @@ function showFrame(i) {
   radarLayers.forEach((l, k) => l.setOpacity(k === radarIdx ? RADAR_OPACITY : 0));
   $("#radarSlider").value = radarIdx;
   const latest = radarIdx === radarLayers.length - 1;
-  $("#radarTime").textContent = `${fmtTime(radarFrames[radarIdx].time)}${latest ? " (latest)" : ""}`;
+  const f = radarFrames[radarIdx];
+  $("#radarTime").textContent = `${fmtTime(f.time)}${latest ? " (latest)" : ""}${f.label ? ` · ${f.label} close-up` : ""}`;
 }
 function toggleRadarPlay() {
   if (radarTimer) {
