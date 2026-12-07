@@ -65,11 +65,20 @@ export function parseFeed(xml, source) {
 }
 
 // ---------- News sections ----------
+// ESPN's news API (JSON) has fresher NFL stories than its old RSS feed.
+function parseEspnNews(text, source) {
+  return (JSON.parse(text).articles || []).map((a) => ({
+    title: a.headline || "", link: a.links?.web?.href || "", source,
+    date: a.published || null, summary: (a.description || "").slice(0, 280),
+    image: (a.images || []).map((im) => im.url).find((u) => /^https:/i.test(u || "")) || "",
+  })).filter((i) => i.title && /^https:/i.test(i.link));
+}
+
 // Headlines are mixed across sources: newest first from each, taken in turn, so no one outlet fills the page.
 async function buildSection(key, sec) {
   const filter = sec.filter ? new RegExp(sec.filter, "i") : null;
   const maxAge = (sec.maxAgeDays || 3) * 864e5;
-  const results = await Promise.allSettled(sec.feeds.map(async (f) => parseFeed(await get(f.url), f.name)));
+  const results = await Promise.allSettled(sec.feeds.map(async (f) => f.type === "espn" ? parseEspnNews(await get(f.url), f.name) : parseFeed(await get(f.url), f.name)));
   const seen = new Set();
   const perSource = [];
   const counts = [];

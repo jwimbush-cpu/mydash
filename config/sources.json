@@ -214,7 +214,8 @@
       "feeds": [
         {
           "name": "ESPN",
-          "url": "https://www.espn.com/espn/rss/nfl/news"
+          "type": "espn",
+          "url": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/news?limit=30"
         },
         {
           "name": "CBS Sports",
@@ -227,10 +228,6 @@
         {
           "name": "ProFootballTalk",
           "url": "https://www.nbcsports.com/profootballtalk.rss"
-        },
-        {
-          "name": "NFL.com",
-          "url": "https://www.nfl.com/feeds/rss/news"
         },
         {
           "name": "The Athletic",
