@@ -6,6 +6,10 @@ on:
   schedule:
     # Every 30 minutes. GitHub may start scheduled runs a few minutes late.
     - cron: "7,37 * * * *"
+    # NFL game windows, every 10 minutes for fresher scores (times are UTC):
+    # Saturday and Sunday afternoon games, then Thursday, Sunday and Monday night games.
+    - cron: "*/10 17-23 * * 0,6"
+    - cron: "*/10 0-4 * * 0,1,2,5"
   workflow_dispatch:
 
 permissions:

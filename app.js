@@ -657,16 +657,34 @@ function renderSports() {
   body.classList.remove("loading");
   const games = feed?.sports || [];
   const picks = list(settings.sportsTeams).map((x) => x.toLowerCase());
-  let shown = picks.length ? games.filter((g) => g.teams.some((t) => myTeam(t, picks))) : games.filter((g) => g.state === "in").concat(games.filter((g) => g.state !== "in")).slice(0, 8);
-  $("#sportsNote").textContent = picks.length ? `${shown.length} game${shown.length === 1 ? "" : "s"} for your teams` : "Top games";
   if (!games.length) { body.innerHTML = `<p class="muted">Scores appear after the next scheduled update.</p>`; return; }
-  if (!shown.length) { body.innerHTML = `<p class="muted">None of your teams play in the current schedule window. <a href="#" id="sportsAll">Show all games</a></p>`;
-    $("#sportsAll").onclick = (e) => { e.preventDefault(); shown = games.slice(0, 12); drawGames(shown, picks); }; return; }
-  drawGames(shown, picks);
-  if (!picks.length) body.insertAdjacentHTML("afterbegin", `<p class="muted">Pick your teams in Settings to see only their games.</p>`);
+  const mine = (g) => picks.length && g.teams.some((t) => myTeam(t, picks));
+  // NFL game day: every NFL game that starts today, or is still being played (a late game past midnight).
+  const sportsDay = (t) => new Date(new Date(t).getTime() - 6 * 36e5).toDateString(); // a game day runs until 6 AM
+  const today = sportsDay(Date.now());
+  const order = { in: 0, pre: 1, post: 2 };
+  const nfl = games.filter((g) => g.league === "NFL" && (g.state === "in" || sportsDay(g.date) === today))
+    .sort((a, b) => (mine(b) - mine(a)) || (order[a.state] - order[b.state]) || (Date.parse(a.date) - Date.parse(b.date)));
+  const yours = games.filter((g) => mine(g) && !nfl.includes(g));
+  const groups = [];
+  if (nfl.length) {
+    const live = nfl.filter((g) => g.state === "in").length;
+    groups.push([`🏈 NFL today${live ? ` · ${live} live` : ""}`, nfl]);
+  }
+  if (yours.length) groups.push(["Your teams", yours]);
+  if (!picks.length && !nfl.length) groups.push(["Top games", games.filter((g) => g.state === "in").concat(games.filter((g) => g.state !== "in")).slice(0, 8)]);
+  $("#sportsNote").textContent = nfl.length ? `NFL game day · ${nfl.length} game${nfl.length === 1 ? "" : "s"}` : picks.length ? `${yours.length} game${yours.length === 1 ? "" : "s"} for your teams` : "Top games";
+  if (!groups.length) {
+    body.innerHTML = `<p class="muted">None of your teams play in the current schedule window. <a href="#" id="sportsAll">Show all games</a></p>`;
+    $("#sportsAll").onclick = (e) => { e.preventDefault(); drawGames(games.slice(0, 12), picks); };
+    return;
+  }
+  body.innerHTML = groups.map(([title, gs]) => `<h3 class="sub">${esc(title)}</h3>${gamesHtml(gs, picks)}`).join("") +
+    (picks.length ? "" : `<p class="muted">Pick your teams in Settings to see their games here too.</p>`);
 }
-function drawGames(games, picks) {
-  $("#sportsBody").innerHTML = `<ul class="games">${games.map((g) => {
+function drawGames(games, picks) { $("#sportsBody").innerHTML = gamesHtml(games, picks); }
+function gamesHtml(games, picks) {
+  return `<ul class="games">${games.map((g) => {
     const when = g.state === "pre" ? new Date(g.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : g.detail;
     const teams = [...g.teams].sort((a) => (a.homeAway === "away" ? -1 : 1));
     return `<li class="game ${g.state}">
@@ -934,6 +952,11 @@ function initShell() {
   // Refresh every 15 minutes, and when the app comes back to the foreground after 5 minutes.
   let last = Date.now();
   setInterval(() => { if (!document.hidden) { last = Date.now(); refreshAll(); } }, 15 * 60 * 1000);
+  // While games are live, check for new scores every 5 minutes (the server updates every 10 on NFL game days).
+  setInterval(async () => {
+    if (document.hidden || !(feed?.sports || []).some((g) => g.state === "in")) return;
+    await loadFeed(); renderSports();
+  }, 5 * 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - last > 5 * 60 * 1000) { last = Date.now(); refreshAll(); } });
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
