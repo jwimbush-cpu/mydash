@@ -1171,7 +1171,14 @@ async function syncAlertPrefs() {
 
 // ---------- Settings dialog ----------
 const STATES = { Alabama:"AL",Alaska:"AK",Arizona:"AZ",Arkansas:"AR",California:"CA",Colorado:"CO",Connecticut:"CT",Delaware:"DE","District of Columbia":"DC",Florida:"FL",Georgia:"GA",Hawaii:"HI",Idaho:"ID",Illinois:"IL",Indiana:"IN",Iowa:"IA",Kansas:"KS",Kentucky:"KY",Louisiana:"LA",Maine:"ME",Maryland:"MD",Massachusetts:"MA",Michigan:"MI",Minnesota:"MN",Mississippi:"MS",Missouri:"MO",Montana:"MT",Nebraska:"NE",Nevada:"NV","New Hampshire":"NH","New Jersey":"NJ","New Mexico":"NM","New York":"NY","North Carolina":"NC","North Dakota":"ND",Ohio:"OH",Oklahoma:"OK",Oregon:"OR",Pennsylvania:"PA","Rhode Island":"RI","South Carolina":"SC","South Dakota":"SD",Tennessee:"TN",Texas:"TX",Utah:"UT",Vermont:"VT",Virginia:"VA",Washington:"WA","West Virginia":"WV",Wisconsin:"WI",Wyoming:"WY","Puerto Rico":"PR" };
-let pendingPlace = null, searchTimer;
+let pendingPlace = null, searchTimer, lastPlaceResults = { q: "", list: [] };
+// Typed a city but didn't tap a result: use the best match, so Save still changes the location.
+async function placeFromTyped() {
+  const q = $("#placeSearch").value.trim();
+  if (q.length < 2) return null;
+  if (lastPlaceResults.q !== q || !lastPlaceResults.list.length) { clearTimeout(searchTimer); await searchPlaces(q); }
+  return lastPlaceResults.q === q ? lastPlaceResults.list[0] || null : null;
+}
 function openSettings() {
   pendingPlace = null;
   $("#currentPlace").textContent = settings.place.name;
@@ -1268,6 +1275,7 @@ async function searchPlaces(q) {
     const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(term)}&count=10&language=en&format=json`);
     let res = (d.results || []).map((r) => ({ r, p: placeFromGeo(r) }));
     if (hint) res.sort((a, b) => Number(matches(b, hint)) - Number(matches(a, hint)));
+    lastPlaceResults = { q: q.trim(), list: res.map((x) => x.p) };
     ul.innerHTML = res.map(({ r, p }, i) => `<li><button type="button" data-i="${i}">${esc(p.name)} <span class="muted">${esc(r.country_code === "US" ? r.admin2 || "" : "")}</span></button></li>`).join("") || `<li class="muted">No matches.</li>`;
     ul.querySelectorAll("button").forEach((b) => b.onclick = () => {
       pendingPlace = res[b.dataset.i].p;
@@ -1291,8 +1299,9 @@ function useGps() {
     $("#currentPlace").textContent = `${label} (save to apply)`;
   }, (e) => { $("#currentPlace").textContent = `Location unavailable: ${e.message}`; }, { timeout: 15000 });
 }
-function onSettingsClose() {
+async function onSettingsClose() {
   if ($("#settings").returnValue !== "save") return;
+  if (!pendingPlace) pendingPlace = await placeFromTyped();
   const placeChanged = !!pendingPlace;
   if (pendingPlace) {
     settings.place = pendingPlace;
@@ -1387,6 +1396,16 @@ function initShell() {
   $("#settings").addEventListener("close", onSettingsClose);
   $("#placeSearch").addEventListener("input", (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => searchPlaces(e.target.value), 300); });
   $("#useGps").onclick = useGps;
+  // Enter in a Settings field must not close the dialog as "Cancel" (the first button). In the city
+  // search it picks the best match instead.
+  $("#settingsForm").addEventListener("keydown", async (e) => {
+    if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+    e.preventDefault();
+    if (e.target.id === "placeSearch") {
+      const p = await placeFromTyped();
+      if (p) { pendingPlace = p; $("#currentPlace").textContent = `${p.name} (save to apply)`; $("#placeResults").innerHTML = ""; }
+    }
+  });
   $("#radarPlay").onclick = toggleRadarPlay;
   $("#radarSlider").oninput = (e) => showFrame(Number(e.target.value));
   document.querySelectorAll(".seg-btn").forEach((b) => (b.onclick = () => switchMap(b.dataset.map)));
