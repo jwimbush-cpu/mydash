@@ -79,10 +79,6 @@
         {
           "name": "Fox Business",
           "url": "https://moxie.foxbusiness.com/google-publisher/markets.xml"
-        },
-        {
-          "name": "Business Insider",
-          "url": "https://markets.businessinsider.com/rss/news"
         }
       ]
     },
