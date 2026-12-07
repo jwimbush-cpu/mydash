@@ -324,26 +324,6 @@ async function buildLocal() {
   return out;
 }
 
-// Google News links lead to a Google page, so its stories have no picture. Look each one up by
-// its headline in Bing News, which gives the outlet's own address (whose picture can be read)
-// and a thumbnail.
-async function matchOnBing(items) {
-  const norm = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 50);
-  const todo = items.filter((i) => /^https:\/\/news\.google\.com\//.test(i.link)).slice(0, 30);
-  let found = 0;
-  const work = async () => {
-    for (let i; (i = todo.shift()); ) {
-      try {
-        const hits = parseBing(await get(`https://www.bing.com/news/search?q=${encodeURIComponent(`"${i.title}"`)}&format=rss&setlang=en-US&cc=US`));
-        const hit = hits.find((h) => norm(h.title) === norm(i.title) || (norm(i.title).length > 30 && norm(h.title).startsWith(norm(i.title).slice(0, 30))));
-        if (hit && /^https:/.test(hit.link)) { i.link = hit.link; i.thumb = hit.thumb; if (!i.summary) i.summary = hit.summary; found++; }
-      } catch { /* the Google link and no picture */ }
-    }
-  };
-  await Promise.all(Array.from({ length: 3 }, work));
-  return found;
-}
-
 // ---------- Picture check ----------
 // Every news list should mostly have pictures. If a section falls below the bar, the run says so
 // in the feed's errors and as a warning on the GitHub run, so a broken source is noticed.
@@ -456,7 +436,6 @@ const futures = (await Promise.all((config.futures || []).map(async (e) => {
 const [sports, quoteOfDay, local] = await Promise.all([buildSports(), buildQuote(), buildLocal()]);
 await addGameDetails(sports);
 const localItems = Object.values(local).flat();
-feedCounts.push(`local stories matched on Bing: ${await matchOnBing(localItems)}`);
 const pageImages = await addPageImages([...sectionEntries.flatMap(([, s]) => s.items), ...localItems]);
 // Local stories still without a picture get Bing's thumbnail of the story.
 for (const i of localItems) { if (!i.image && i.thumb && (await imageWorks(i.thumb))) i.image = i.thumb; delete i.thumb; }
