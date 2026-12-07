@@ -1,12 +1,14 @@
-name: Temporary feed probe
+name: Temporary feature check
 on:
   push:
     branches: [claude/project-thread-rgsoow]
 jobs:
-  probe:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node .github/check/probe.mjs
+      - run: node scripts/build-data.mjs data
+      - run: |
+          node -e 'const f=require("./data/feed.json");for(const[k,v]of Object.entries(f.local||{}))console.log("CHECK",k,v.length,v.map(i=>(i.image?"[img] ":"[-] ")+i.source+": "+i.title.slice(0,50)).join(" | "));console.log("CHECK cov",JSON.stringify(f.pictureCoverage));console.log("CHECK errors",JSON.stringify(f.errors))'
