@@ -29,8 +29,8 @@
   </header>
 
   <nav class="tabs" aria-label="Pages" role="tablist">
-    <a href="#home" data-page="home">🏠 Home</a><a href="#weather" data-page="weather">⛅ Weather</a><a href="#radar" data-page="radar">📡 Radar</a>
-    <a href="#markets" data-page="markets">📈 Markets</a><a href="#news-markets" data-page="news-markets">💹 Market news</a>
+    <a href="#home" data-page="home">🏠 Home</a><a href="#calendar" data-page="calendar">📅 Today</a><a href="#weather" data-page="weather">⛅ Weather</a><a href="#commute" data-page="commute">🚗 Commute</a>
+    <a href="#markets" data-page="markets">📈 Markets</a><a href="#sports" data-page="sports">🏈 Sports</a><a href="#gas" data-page="gas">⛽ Gas</a><a href="#news-markets" data-page="news-markets">💹 Market news</a>
     <a href="#news-tech" data-page="news-tech">💻 Tech</a><a href="#news-world" data-page="news-world">🌍 World</a>
     <a href="#news-us" data-page="news-us">🇺🇸 U.S.</a><a href="#news-music" data-page="news-music">🎵 Music</a>
     <a href="#homes" data-page="homes">🏡 Real estate</a>
@@ -43,6 +43,20 @@
   </div>
 
   <main class="grid pages">
+    <section id="brief" class="card brief home-only">
+      <div class="card-head"><h2 id="briefHello">Good morning</h2><span id="briefDate" class="stamp"></span></div>
+      <ul id="briefList" class="brief-list"><li class="muted">Putting your brief together…</li></ul>
+      <blockquote id="quote" class="quote-day" hidden></blockquote>
+    </section>
+
+    <section id="calendar" class="card">
+      <div class="card-head"><h2>Today's schedule</h2></div>
+      <div id="calButtons" class="cal-buttons"></div>
+      <p id="calMsg" class="error" hidden></p>
+      <div id="calBody"></div>
+      <p class="fine">Signed in on this device only. <a href="https://github.com/jwimbush-cpu/mydash/blob/main/docs/calendar-setup.md" target="_blank" rel="noopener">Setup guide</a></p>
+    </section>
+
     <section id="weather" class="card span-2">
       <div class="card-head">
         <h2>Weather <span id="wxPlace" class="muted"></span></h2>
@@ -50,11 +64,10 @@
       </div>
       <div id="wxAlerts"></div>
       <div id="wxBody" class="loading">Loading forecast…</div>
-    </section>
 
-    <section id="radar" class="card span-2">
+      <div id="radar" class="wx-maps">
       <div class="card-head">
-        <h2>Radar and wind</h2>
+        <h3>Radar and wind</h3>
         <div class="seg" role="tablist">
           <button class="seg-btn active" data-map="radar" role="tab">Radar</button>
           <button class="seg-btn" data-map="wind" role="tab">Wind</button>
@@ -70,6 +83,17 @@
         <span id="radarTime" class="stamp"></span>
       </div>
       <p class="fine"><span id="radarNote"></span> Radar: NOAA MRMS (quality-controlled NEXRAD), last hour. Wind: Windy.com.</p>
+      </div>
+    </section>
+
+    <section id="commute" class="card span-2">
+      <div class="card-head">
+        <h2>Commute and traffic</h2>
+        <span id="commuteUpdated" class="stamp"></span>
+      </div>
+      <div id="commuteBody" class="loading">Loading commute…</div>
+      <div class="map-wrap"><iframe id="trafficMap" class="map" title="Live traffic map" loading="lazy" referrerpolicy="no-referrer"></iframe></div>
+      <p class="fine">Live traffic map: Waze. Drive estimate: OpenStreetMap routing (no traffic). Tap Google Maps or Waze for a live-traffic arrival time.</p>
     </section>
 
     <section id="markets" class="card">
@@ -79,7 +103,22 @@
       </div>
       <div id="btcBox" class="quote big loading">Loading bitcoin…</div>
       <div id="stockList" class="quotes loading">Loading stocks…</div>
+      <h3 class="sub">Your watchlist</h3>
+      <div id="watchList" class="quotes"></div>
       <p id="mktNote" class="fine"></p>
+    </section>
+
+    <section id="sports" class="card">
+      <div class="card-head"><h2>Sports</h2><span id="sportsNote" class="stamp"></span></div>
+      <div id="sportsBody" class="loading">Loading scores…</div>
+      <p class="fine">Scores: ESPN, updated about every 30 minutes. Pick your teams in Settings.</p>
+    </section>
+
+    <section id="gas" class="card">
+      <div class="card-head"><h2>Gas prices</h2><span id="gasNote" class="stamp"></span></div>
+      <div id="gasBody" class="loading">Loading gas prices…</div>
+      <div id="gasLinks" class="link-buttons"></div>
+      <p class="fine">Averages: U.S. Energy Information Administration, weekly, regular unleaded. Station prices: GasBuddy.</p>
     </section>
 
     <section id="news-markets" class="card news" data-section="markets"></section>
@@ -120,13 +159,50 @@
           <select id="windUnit"><option value="mph">mph</option><option value="kmh">km/h</option><option value="kn">knots</option></select>
         </label>
       </div>
+      <label>Commute from
+        <input id="commuteFrom" type="text" placeholder="Start address, e.g. Arlington, VA" autocomplete="street-address">
+      </label>
+      <label>Commute to
+        <input id="commuteTo" type="text" placeholder="Work address" autocomplete="off">
+      </label>
+      <p class="fine">Commute addresses are saved on this device only.</p>
       <label>Home search area (separate from the weather location)
         <input id="homeArea" type="text" placeholder="City, ST — e.g. Tampa, FL" autocomplete="off">
       </label>
+      <label>Redfin saved search link (optional)
+        <input id="redfinUrl" type="url" placeholder="https://www.redfin.com/…" autocomplete="off">
+      </label>
+      <p class="fine">On Redfin, run your search, then copy the address from your browser and paste it here. Only the link is saved, on this device. Never enter a password.</p>
       <label>Home price limit ($)
         <input id="homeMax" type="number" min="50000" step="10000">
       </label>
-      <label>Finnhub API key (optional, for live stock prices)
+      <h3 class="sub">Personal picks (saved on this device only)</h3>
+      <label>Your teams (comma separated)
+        <input id="sportsTeams" type="text" placeholder="e.g. Commanders, Wizards, Capitals, Buccaneers" autocomplete="off">
+      </label>
+      <label>Watchlist stocks (comma separated)
+        <input id="watchStocks" type="text" placeholder="e.g. AAPL, NVDA, MSFT" autocomplete="off">
+      </label>
+      <label>Watchlist crypto (comma separated)
+        <input id="watchCrypto" type="text" placeholder="e.g. ETH, SOL" autocomplete="off">
+      </label>
+      <label>EIA API key (free, for gas price averages)
+        <input id="eiaKey" type="password" placeholder="Get one free at eia.gov/opendata" autocomplete="off">
+      </label>
+      <h3 class="sub">Calendar sign-in (see the setup guide on the Today page)</h3>
+      <label>Google OAuth client ID
+        <input id="googleClientId" type="text" placeholder="….apps.googleusercontent.com" autocomplete="off">
+      </label>
+      <label>Microsoft application (client) ID
+        <input id="msClientId" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off">
+      </label>
+      <h3 class="sub">Alerts</h3>
+      <label class="check"><input id="alertsOn" type="checkbox"> Send me notifications on this device</label>
+      <label>Alert when VTI, the S&amp;P 500, the Dow or bitcoin move more than (%)
+        <input id="alertMove" type="number" min="0.5" step="0.5">
+      </label>
+      <p class="fine">Weather alerts come from the National Weather Service for your weather city. On Android, installed apps can also check in the background about every few hours. For new Tampa listings, turn on email or app alerts for your Redfin saved search.</p>
+      <label>Finnhub API key (free, for live prices and your stock watchlist)
         <input id="finnhubKey" type="password" placeholder="Leave blank to use prices updated every 30 minutes" autocomplete="off">
       </label>
       <p class="fine">Settings are saved on this device only.</p>
@@ -144,5 +220,6 @@
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="app.js"></script>
+  <script src="calendar.js"></script>
 </body>
 </html>

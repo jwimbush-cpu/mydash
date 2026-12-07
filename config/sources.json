@@ -7,6 +7,17 @@
     { "symbol": "QQQ", "label": "QQQ" }
   ],
   "itemsPerSection": 12,
+  "_sports": "Leagues whose scores are fetched. Pick your teams in the app's Settings (kept on your device).",
+  "sports": [
+    { "label": "NFL", "path": "football/nfl" },
+    { "label": "NBA", "path": "basketball/nba" },
+    { "label": "MLB", "path": "baseball/mlb" },
+    { "label": "NHL", "path": "hockey/nhl" },
+    { "label": "WNBA", "path": "basketball/wnba" },
+    { "label": "MLS", "path": "soccer/usa.1" },
+    { "label": "College football", "path": "football/college-football" },
+    { "label": "College basketball", "path": "basketball/mens-college-basketball" }
+  ],
   "sections": {
     "markets": {
       "title": "Market news",
