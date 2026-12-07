@@ -237,8 +237,32 @@
     },
     "realestate": {
       "title": "Real estate news",
-      "maxAgeDays": 4,
+      "maxAgeDays": 7,
       "feeds": [
+        {
+          "name": "Florida Realtors",
+          "url": "https://www.floridarealtors.org/rss.xml"
+        },
+        {
+          "name": "Bay News 9",
+          "url": "https://www.baynews9.com/services/contentfeed.fl%7Ctampa%7Cnews.landing.rss",
+          "filter": "real estate|housing|home ?(price|sale|buyer|owner|builder|value)s?|homebuyers?|homeowners?|mortgage|condo|apartments?|\\brent(s|al|ers)?\\b|property tax|insurance rates|developer|redevelop|zoning|realtors?|affordable (homes|housing)"
+        },
+        {
+          "name": "ABC Action News",
+          "url": "https://www.abcactionnews.com/news/local-news.rss",
+          "filter": "real estate|housing|home ?(price|sale|buyer|owner|builder|value)s?|homebuyers?|homeowners?|mortgage|condo|apartments?|\\brent(s|al|ers)?\\b|property tax|insurance rates|developer|redevelop|zoning|realtors?|affordable (homes|housing)"
+        },
+        {
+          "name": "St. Pete Catalyst",
+          "url": "https://stpetecatalyst.com/feed/",
+          "filter": "real estate|housing|home ?(price|sale|buyer|owner|builder|value)s?|homebuyers?|homeowners?|mortgage|condo|apartments?|\\brent(s|al|ers)?\\b|property tax|insurance rates|developer|redevelop|zoning|realtors?|affordable (homes|housing)"
+        },
+        {
+          "name": "FOX 13 Tampa Bay",
+          "url": "https://www.fox13news.com/rss/category/news",
+          "filter": "real estate|housing|home ?(price|sale|buyer|owner|builder|value)s?|homebuyers?|homeowners?|mortgage|condo|apartments?|\\brent(s|al|ers)?\\b|property tax|insurance rates|developer|redevelop|zoning|realtors?|affordable (homes|housing)"
+        },
         {
           "name": "HousingWire",
           "url": "https://www.housingwire.com/feed/"
@@ -246,10 +270,6 @@
         {
           "name": "Redfin News",
           "url": "https://www.redfin.com/news/feed/"
-        },
-        {
-          "name": "Inman",
-          "url": "https://www.inman.com/feed/"
         },
         {
           "name": "CNBC Real Estate",
@@ -260,18 +280,11 @@
           "url": "https://www.mortgagenewsdaily.com/rss/full"
         },
         {
-          "name": "Tampa Bay Times",
-          "url": "https://www.tampabay.com/arc/outboundfeeds/rss/category/news/real-estate/?outputType=xml"
-        },
-        {
-          "name": "Tampa Bay Business Journal",
-          "url": "https://feeds.bizjournals.com/bizj_tampabay"
-        },
-        {
           "name": "Realtor.com News",
           "url": "https://www.realtor.com/news/feed/"
         }
-      ]
+      ],
+      "_note": "Local Tampa Bay outlets are general news, so a per-feed filter keeps only housing stories. Stories that mention your home search area come first in the app."
     }
   },
   "_itemsPerSection": "Headlines are taken in turn from each feed, so every source gets a share."
