@@ -18,6 +18,8 @@ const DEFAULTS = {
   watchStocks: "",   // e.g. "AAPL, NVDA" (prices need a free Finnhub key)
   watchCrypto: "",   // e.g. "ETH, SOL"
   eiaKey: "",        // free EIA key for gas price averages
+  nlrKey: "",
+  newsPlaces: "",    // places for the Local news tab, separated by ";" (kept on this device)        // optional free key for EV chargers (developer.nlr.gov); a shared demo key is used without it
   alertsOn: false,   // notifications for severe weather and big market moves
   alertMove: 3,      // percent move that triggers a market alert
   googleClientId: "", // your own Google OAuth client ID (not a secret, but kept on the device)
@@ -362,7 +364,9 @@ function switchMap(kind) {
 
 // ---------- Shared data feed (built by the GitHub Action) ----------
 let feed = null;
-async function loadFeed() {
+let feedReady = null;
+function loadFeed() { return (feedReady = loadFeedNow()); }
+async function loadFeedNow() {
   try {
     feed = await getJSON(`data/feed.json?t=${Date.now()}`, { cache: "no-store" });
   } catch {
@@ -399,7 +403,7 @@ function newsItem(i, key, n) {
     </div></li>`;
 }
 function renderNews() {
-  document.querySelectorAll(".news").forEach((el) => {
+  document.querySelectorAll(".news:not(#news-local)").forEach((el) => {
     const key = el.dataset.section, sec = feed?.sections?.[key];
     el.replaceChildren($("#newsTpl").content.cloneNode(true));
     $("h2", el).textContent = sec?.title || { nfl: "NFL news", realestate: "Real estate news", markets: "Market news", tech: "Tech news", world: "World news", us: "U.S. news", music: "New R&B and Hip-Hop" }[key];
@@ -419,6 +423,104 @@ function renderNews() {
     $(".stamp", el).textContent = `${sources.length} sources`;
   });
 }
+// ---------- Local news: places saved on this device; the browser asks GDELT directly ----------
+// GDELT (a free index of news sites worldwide) allows one request every 5 seconds, so places load
+// one after another, and results are kept on this device for 30 minutes.
+const LOCAL_CACHE = "mydash.localnews.v1";
+let localPick = "";
+function newsPlaces() {
+  const raw = (settings.newsPlaces || "").split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
+  const out = raw.length ? raw : [settings.place.name, settings.homeArea].filter(Boolean);
+  return [...new Set(out)].slice(0, 5);
+}
+function localQuery(place) {
+  const { city, state } = parseArea(place);
+  const name = city || place.split(",")[0].trim();
+  const stateName = state && Object.keys(STATES).find((n) => STATES[n] === state);
+  return { name, q: `"${name}"${stateName ? ` "${stateName}"` : ""} sourcecountry:US sourcelang:english` };
+}
+const gdeltDate = (d) => d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T${d.slice(9, 11)}:${d.slice(11, 13)}:${d.slice(13, 15)}Z` : "";
+let gdeltLast = 0;
+async function gdeltFetch(place) {
+  const cache = JSON.parse(localStorage.getItem(LOCAL_CACHE) || "{}");
+  const hit = cache[place];
+  if (hit && Date.now() - hit.at < 30 * 60e3) return hit.items;
+  const { name, q } = localQuery(place);
+  const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&format=json&maxrecords=75&sort=datedesc&timespan=3d`;
+  let res;
+  for (let tries = 0; tries < 3; tries++) {
+    const wait = gdeltLast + 5500 - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    gdeltLast = Date.now();
+    res = await fetch(url, { signal: AbortSignal.timeout(30000) });
+    if (res.status !== 429) break;
+    await new Promise((r) => setTimeout(r, 6000));
+  }
+  if (!res.ok) throw new Error(res.status === 429 ? "the news index is busy" : `HTTP ${res.status}`);
+  const text = await res.text();
+  let arts = [];
+  try { arts = JSON.parse(text).articles || []; } catch { throw new Error("the news index didn't understand the place name"); }
+  const seen = new Set();
+  const re = new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+  const items = arts.filter((a) => /^https:/.test(a.url || "")).map((a) => ({
+    title: String(a.title || "").replace(/\s+([,.:;!?])/g, "$1").replace(/\s+/g, " ").trim(),
+    link: a.url, image: /^https:/.test(a.socialimage || "") ? a.socialimage : "", source: (a.domain || "").replace(/^www\./, ""),
+    date: gdeltDate(a.seendate),
+  })).filter((i) => {
+    const k = i.title.toLowerCase().slice(0, 60);
+    if (!i.title || seen.has(k)) return false;
+    seen.add(k); return true;
+  }).map((i) => ({ ...i, inTitle: re.test(i.title) }));
+  // Stories with the place in the headline first, then ones that mention it.
+  const sorted = [...items.filter((i) => i.inTitle), ...items.filter((i) => !i.inTitle)].slice(0, 30);
+  cache[place] = { at: Date.now(), items: sorted };
+  for (const k of Object.keys(cache)) if (!newsPlaces().includes(k)) delete cache[k];
+  try { localStorage.setItem(LOCAL_CACHE, JSON.stringify(cache)); } catch {}
+  return sorted;
+}
+let localRun = 0;
+async function renderLocalNews() {
+  const el = $("#news-local");
+  if (!el) return;
+  const run = ++localRun;
+  const places = newsPlaces();
+  if (localPick && !places.includes(localPick)) localPick = "";
+  const pick = localPick || places[0];
+  el.replaceChildren($("#newsTpl").content.cloneNode(true));
+  $("h2", el).textContent = "Local news";
+  $(".src-filter", el).setAttribute("aria-label", "Choose a place");
+  $(".src-filter", el).innerHTML = places.map((p) => `<button class="chip${p === pick ? " on" : ""}" data-place="${esc(p)}">📍 ${esc(p)}</button>`).join("")
+    + `<a class="chip" href="#settings" data-open-settings>＋ Edit places</a>`;
+  const ol = $("ol", el);
+  ol.innerHTML = `<li class="muted">Finding news for ${esc(pick)}…</li>`;
+  try {
+    if (!feed) await feedReady?.catch(() => {});
+    if (run !== localRun) return;
+    // "Arlington, Virginia" and "arlington, va" both match the built "Arlington, VA".
+    const norm = (x) => { const a = parseArea(x); return a.city ? `${a.city},${a.state}`.toLowerCase() : x.toLowerCase().replace(/\s+/g, ""); };
+    const builtKey = Object.keys(feed?.local || {}).find((k) => norm(k) === norm(pick));
+    const built = builtKey && feed.local[builtKey];
+    const items = built?.length ? built.map((i) => ({ ...i, inTitle: true })) : await gdeltFetch(pick);
+    if (run !== localRun) return;
+    const { name } = localQuery(pick);
+    ol.innerHTML = items.length
+      ? items.map((i, n) => newsItem({ ...i, mine: i.inTitle ? "" : `Mentions ${name}` }, "local", n)).join("")
+      : `<li class="muted">No stories about ${esc(pick)} in the last 3 days.</li>`;
+    ol.insertAdjacentHTML("beforeend", `<li class="more-local"><a class="chip" href="https://news.google.com/search?q=${encodeURIComponent(pick)}&hl=en-US&gl=US&ceid=US:en" target="_blank" rel="noopener">More ${esc(name)} news on Google News ↗</a></li>`);
+    const n = new Set(items.map((i) => i.source)).size;
+    $(".stamp", el).textContent = `${n} source${n === 1 ? "" : "s"} · last 3 days`;
+  } catch (e) {
+    if (run !== localRun) return;
+    ol.innerHTML = `<li class="error">Couldn't load news for ${esc(pick)} (${esc(e.message)}). Try again in a minute, or <a href="https://news.google.com/search?q=${encodeURIComponent(pick)}&hl=en-US&gl=US&ceid=US:en" target="_blank" rel="noopener">open ${esc(pick)} on Google News</a>.</li>`;
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#news-local [data-place]");
+  if (b) { localPick = b.dataset.place; renderLocalNews(); return; }
+  const s = e.target.closest("[data-open-settings]");
+  if (s) { e.preventDefault(); $("#settingsBtn")?.click(); setTimeout(() => $("#newsPlaces")?.focus(), 100); }
+});
+
 // Source filter chips on a news page.
 document.addEventListener("click", (e) => {
   const b = e.target.closest(".src-filter [data-filter]");
@@ -462,14 +564,74 @@ function sparkline(values, up) {
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - ((v - min) / (max - min || 1)) * (h - 4) - 2}`).join(" ");
   return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}" class="${up ? "up" : "down"}" style="stroke:var(--${up ? "up" : "down"})"/></svg>`;
 }
+// Each quote card can be tapped open for details. The quote's data is kept here by a short key.
+const quoteByKey = new Map();
+let quoteSeq = 0;
+const asOf = (t) => {
+  if (!t) return "";
+  const d = new Date(t), today = new Date().toDateString() === d.toDateString();
+  return "as of " + d.toLocaleString([], today ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" });
+};
 function quoteHtml(q, big = false) {
   const up = q.change >= 0, cls = up ? "up" : "down", sign = up ? "+" : "";
-  return `<div class="quote${big ? " big" : ""}">
+  const key = "q" + ++quoteSeq;
+  quoteByKey.set(key, q);
+  const when = asOf(q.time);
+  return `<div class="quote${big ? " big" : ""}" tabindex="0" role="button" aria-expanded="false" data-q="${key}">
     <div class="sym">${esc(q.label || q.symbol)}</div>
-    <div class="px">${q.index ? q.price.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : fmtMoney(q.price, q.price > 1000 ? 0 : 2)}</div>
-    <div class="name">${esc(q.name || "")}</div>
+    <div class="px">${fmtPx(q, q.price)}</div>
+    <div class="name">${esc(q.name || "")}${when ? ` · <span class="asof">${esc(when)}</span>` : ""}</div>
     <div class="chg ${cls}">${sign}${q.change.toFixed(2)} (${sign}${q.changePct.toFixed(2)}%)${q.changeFromOpen ? " since open" : ""}</div>
     ${sparkline(q.spark, up)}</div>`;
+}
+const fmtPx = (q, v) => v == null || isNaN(v) ? "–" : q.index ? v.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : fmtMoney(v, v > 1000 ? 0 : 2);
+function bigChart(values, up) {
+  if (!values || values.length < 2) return "";
+  const min = Math.min(...values), max = Math.max(...values), w = 300, h = 90;
+  const pts = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - ((v - min) / (max - min || 1)) * (h - 8) - 4).toFixed(1)}`).join(" ");
+  return `<svg class="bigchart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="Price over the last month"><polyline fill="none" stroke-width="2" points="${pts}" style="stroke:var(--${up ? "up" : "down"})"/></svg>`;
+}
+function quoteDetail(q) {
+  const rows = [];
+  const add = (k, v) => v && rows.push(`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`);
+  const range = (lo, hi) => lo != null && hi != null ? `${fmtPx(q, lo)} – ${fmtPx(q, hi)}` : "";
+  add("Previous close", q.prevClose != null ? fmtPx(q, q.prevClose) : "");
+  add("Day range", range(q.dayLow, q.dayHigh));
+  add("52-week range", range(q.yearLow, q.yearHigh));
+  add("Volume", q.volume ? q.volume.toLocaleString("en-US") : "");
+  add("Exchange", q.exchange || "");
+  add("Price time", q.time ? new Date(q.time).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }) : "");
+  add("Source", q.source || "");
+  const sym = q.yahoo || (q.symbol === "BTC" ? "BTC-USD" : q.symbol);
+  const vals = q.spark && q.spark.length > 1 ? q.spark : null;
+  return `<div class="qdetail">
+    ${vals ? `${bigChart(vals, vals[vals.length - 1] >= vals[0])}<p class="fine">Last month of daily closes: low ${fmtPx(q, Math.min(...vals))}, high ${fmtPx(q, Math.max(...vals))}.</p>` : ""}
+    ${rows.length ? `<dl class="facts">${rows.join("")}</dl>` : ""}
+    <div class="music-links">
+      <a class="chip" href="https://finance.yahoo.com/quote/${encodeURIComponent(sym)}" target="_blank" rel="noopener">Yahoo Finance</a>
+      ${q.index ? "" : `<a class="chip" href="https://www.google.com/finance/quote/${encodeURIComponent(q.symbol)}" target="_blank" rel="noopener">Google Finance</a>`}
+    </div></div>`;
+}
+function toggleQuote(el) {
+  const open = !el.classList.contains("open");
+  el.classList.toggle("open", open);
+  el.setAttribute("aria-expanded", String(open));
+  el.querySelector(".qdetail")?.remove();
+  if (open) el.insertAdjacentHTML("beforeend", quoteDetail(quoteByKey.get(el.dataset.q) || {}));
+}
+document.addEventListener("click", (e) => {
+  const el = e.target.closest(".quote[data-q]");
+  if (el && !e.target.closest(".qdetail a")) toggleQuote(el);
+});
+document.addEventListener("keydown", (e) => {
+  const el = e.target.closest?.(".quote[data-q]");
+  if (el && e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleQuote(el); }
+});
+// U.S. stock market hours, 9:30 to 4:00 Eastern on weekdays (holidays not counted).
+function marketOpen(now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value]));
+  const mins = Number(p.hour) * 60 + Number(p.minute);
+  return !["Sat", "Sun"].includes(p.weekday) && mins >= 570 && mins < 960;
 }
 async function renderStocks() {
   const list = $("#stockList");
@@ -481,16 +643,26 @@ async function renderStocks() {
       getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(q.symbol)}&token=${encodeURIComponent(settings.finnhubKey)}`)));
     results.forEach((r, i) => {
       if (r.status === "fulfilled" && r.value?.c) {
-        Object.assign(quotes[i], { price: r.value.c, change: r.value.d, changePct: r.value.dp, time: new Date(r.value.t * 1000).toISOString(), changeFromOpen: false });
+        const v = r.value;
+        Object.assign(quotes[i], { price: v.c, change: v.d, changePct: v.dp, time: new Date(v.t * 1000).toISOString(), changeFromOpen: false,
+          dayHigh: v.h, dayLow: v.l, prevClose: v.pc, source: "Finnhub (live)" });
         live = true;
       }
     });
   }
   list.classList.remove("loading");
   list.innerHTML = quotes.length ? quotes.map((q) => quoteHtml(q)).join("") : `<p class="muted">Stock prices appear after the first scheduled update.</p>`;
-  const t = quotes.find((q) => q.time)?.time;
+  const open = marketOpen();
+  const t = quotes.filter((q) => q.time).map((q) => q.time).sort().pop();
+  $("#mktStatus").innerHTML = quotes.length
+    ? `<span class="dot ${open ? "on" : ""}"></span>${open ? "Market open" : "Market closed"}${t ? ` · prices ${esc(asOf(t))}` : ""}`
+    : "";
+  // When the stock market is closed, futures show where it's heading.
+  const fut = feed?.futures || [];
+  $("#futuresWrap").hidden = open || !fut.length;
+  $("#futuresList").innerHTML = fut.map((q) => quoteHtml(q)).join("");
   $("#mktNote").textContent = quotes.length
-    ? `${live ? "Live prices from Finnhub." : "Prices refresh about every 30 minutes (Yahoo Finance)."}${t ? " Last trade " + new Date(t).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) + "." : ""} Sparkline: last month.`
+    ? `${live ? "Live prices from Finnhub." : "Prices refresh about every 30 minutes (Yahoo Finance)."} Futures trade nearly around the clock, Sunday evening to Friday evening. Tap any price for details. Sparkline: last month.`
     : "";
 }
 async function loadBitcoin() {
@@ -500,7 +672,7 @@ async function loadBitcoin() {
     const b = d.bitcoin, pct = b.usd_24h_change;
     lastBtc = { pct };
     const change = b.usd - b.usd / (1 + pct / 100);
-    box.innerHTML = quoteHtml({ symbol: "BTC", name: "Bitcoin · 24 h change", price: b.usd, change, changePct: pct, spark: feed?.bitcoin?.spark }, true);
+    box.innerHTML = quoteHtml({ symbol: "BTC", name: "Bitcoin · 24 h change", price: b.usd, change, changePct: pct, spark: feed?.bitcoin?.spark, time: b.last_updated_at * 1000, source: "CoinGecko", yahoo: "BTC-USD" }, true);
     $("#mktUpdated").textContent = `BTC ${fmtTime(b.last_updated_at * 1000)}`;
   } catch {
     if (feed?.bitcoin) box.innerHTML = quoteHtml({ ...feed.bitcoin, symbol: "BTC", name: "Bitcoin (saved price)" }, true);
@@ -629,7 +801,7 @@ async function renderWatchlist() {
       ids.forEach((id, k) => {
         const c = d[id]; if (!c) { rows.push(`<p class="muted">${esc(coins[k])}: not found on CoinGecko.</p>`); return; }
         const pct = c.usd_24h_change || 0;
-        rows.push(quoteHtml({ symbol: coins[k].toUpperCase(), name: "24 h change", price: c.usd, change: c.usd - c.usd / (1 + pct / 100), changePct: pct }));
+        rows.push(quoteHtml({ symbol: coins[k].toUpperCase(), name: "24 h change", price: c.usd, change: c.usd - c.usd / (1 + pct / 100), changePct: pct, time: Date.now(), source: "CoinGecko", yahoo: coins[k].toUpperCase() + "-USD" }));
       });
     } catch (e) { rows.push(`<p class="error">Crypto prices unavailable (${esc(e.message)}).</p>`); }
   }
@@ -638,7 +810,7 @@ async function renderWatchlist() {
     else {
       const res = await Promise.allSettled(stocks.map((sym) => getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(settings.finnhubKey)}`)));
       res.forEach((r, k) => {
-        if (r.status === "fulfilled" && r.value?.c) rows.push(quoteHtml({ symbol: stocks[k], name: "Live · Finnhub", price: r.value.c, change: r.value.d, changePct: r.value.dp }));
+        if (r.status === "fulfilled" && r.value?.c) rows.push(quoteHtml({ symbol: stocks[k], name: "Live · Finnhub", price: r.value.c, change: r.value.d, changePct: r.value.dp, time: r.value.t * 1000, dayHigh: r.value.h, dayLow: r.value.l, prevClose: r.value.pc, source: "Finnhub (live)" }));
         else rows.push(`<p class="muted">${esc(stocks[k])}: no price from Finnhub.</p>`);
       });
     }
@@ -679,19 +851,55 @@ function renderSports() {
     $("#sportsAll").onclick = (e) => { e.preventDefault(); drawGames(games.slice(0, 12), picks); };
     return;
   }
+  const opened = [...body.querySelectorAll("li.game.open")].map((li) => li.dataset.game);
   body.innerHTML = groups.map(([title, gs]) => `<h3 class="sub">${esc(title)}</h3>${gamesHtml(gs, picks)}`).join("") +
     (picks.length ? "" : `<p class="muted">Pick your teams in Settings to see their games here too.</p>`);
+  // Games that were open stay open (with fresh details) after the automatic refresh.
+  opened.forEach((id) => { const li = body.querySelector(`li.game[data-game="${CSS.escape(id)}"]`); if (li) openGame(li); });
 }
+// Tap a game: its details (scoring, leaders, highlights, stories, links), built with the scores.
+function openGame(li) {
+  const open = li.classList.toggle("open");
+  li.setAttribute("aria-expanded", open);
+  li.querySelector(".gdetail")?.remove();
+  if (!open) return;
+  const g = gameById.get(li.dataset.game) || {};
+  const box = Object.assign(document.createElement("div"), { className: "gdetail" });
+  li.append(box);
+  const links = (g.links || []).map((l) => `<a class="chip" href="${esc(safeUrl(l.href))}" target="_blank" rel="noopener">${esc(l.text)}</a>`).join("");
+  const facts = [g.broadcast && `📺 ${esc(g.broadcast)}`, g.venue && `🏟️ ${esc(g.venue)}`].filter(Boolean).join(" · ");
+  // Details come with the scores from the 30-minute (10 during NFL games) update.
+  const d = g.detail || {};
+  let more = "";
+  if (d.videos?.length) more += `<h4>▶ Highlights</h4><div class="vids">${d.videos.map((v) => `<a href="${esc(safeUrl(v.href))}" target="_blank" rel="noopener">${v.thumb ? `<img src="${esc(safeUrl(v.thumb))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>` : ""}<span>${esc(v.title || "Video")}</span></a>`).join("")}</div>`;
+  if (d.plays?.length) more += `<h4>Scoring</h4><ul class="plays">${d.plays.map((p) => `<li><span class="meta">Q${esc(p.period)} ${esc(p.clock)} · ${esc(p.team)}</span> ${esc(p.text)} <b>${esc(p.away)}–${esc(p.home)}</b></li>`).join("")}</ul>`;
+  if (d.leaders?.length) more += `<h4>Leaders</h4><div class="leaders">${d.leaders.map((t) => `<div><b>${esc(t.team)}</b> ${t.items.map((c) => `${esc(c.cat)}: ${esc(c.name)} ${esc(c.value)}`).join(" · ")}</div>`).join("")}</div>`;
+  if (d.news?.length) more += `<h4>Stories</h4><ul class="plays">${d.news.map((a) => `<li><a href="${esc(safeUrl(a.href))}" target="_blank" rel="noopener">${esc(a.title)}</a></li>`).join("")}</ul>`;
+  if (!more) more = `<p class="muted">${g.state === "pre" ? "Highlights and scoring appear once the game starts." : "More details are on ESPN."}</p>`;
+  box.innerHTML = `${g.headline ? `<p class="hl">${esc(g.headline)}</p>` : ""}${facts ? `<p class="meta">${facts}</p>` : ""}${more}<div class="music-links">${links}</div>`;
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest(".gdetail a")) return; // let links open
+  const li = e.target.closest("li.game[data-game]");
+  if (li && !e.target.closest(".gdetail")) openGame(li);
+});
+document.addEventListener("keydown", (e) => {
+  const li = e.target.closest?.("li.game[data-game]");
+  if (li && (e.key === "Enter" || e.key === " ") && e.target === li) { e.preventDefault(); openGame(li); }
+});
 function drawGames(games, picks) { $("#sportsBody").innerHTML = gamesHtml(games, picks); }
+const gameById = new Map();
 function gamesHtml(games, picks) {
+  games.forEach((g) => g.id && gameById.set(String(g.id), g));
   return `<ul class="games">${games.map((g) => {
     const when = g.state === "pre" ? new Date(g.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : g.detail;
     const teams = [...g.teams].sort((a) => (a.homeAway === "away" ? -1 : 1));
-    return `<li class="game ${g.state}">
+    return `<li class="game ${g.state}" tabindex="0" role="button" aria-expanded="false" data-game="${esc(g.id || "")}" data-path="${esc(g.path || "")}">
       <div class="lg">${esc(g.league)}<span class="${g.state === "in" ? "live" : ""}">${esc(g.state === "in" ? "LIVE · " + g.detail : when)}</span></div>
       ${teams.map((t) => `<div class="team${t.winner ? " won" : ""}${myTeam(t, picks) ? " mine" : ""}">
-        ${t.logo ? `<img src="${esc(safeUrl(t.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<span>${esc(t.name || t.abbr)}</span>
+        ${t.logo ? `<img src="${esc(safeUrl(t.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<span>${esc(t.name || t.abbr)}${t.record ? ` <small class="rec">${esc(t.record)}</small>` : ""}</span>
         <b>${g.state === "pre" ? "" : esc(t.score ?? "")}</b></div>`).join("")}
+      <div class="gmore">Details ▾</div>
     </li>`;
   }).join("")}</ul>`;
 }
@@ -721,6 +929,129 @@ async function loadGas() {
     $("#gasNote").textContent = rows[0] ? `Week of ${new Date(rows[0].period + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" })}` : "";
   } catch (e) { body.innerHTML = `<p class="error">Couldn't load gas averages (${esc(e.message)}). Check the EIA key in Settings.</p>`; }
 }
+
+// ---------- Stations near you: gas (OpenStreetMap) and EV chargers (U.S. DOE / NLR) ----------
+// Free station-by-station gas prices aren't available from any open source, so each gas station
+// links to GasBuddy for its price. EV chargers come with the pricing their network reports.
+const OVERPASS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+const STATION_CACHE = "mydash.stations.v1";
+const stationCache = new Map(Object.entries((() => { try { return JSON.parse(localStorage.getItem(STATION_CACHE) || "{}"); } catch { return {}; } })()));
+let stationRun = 0;
+let stationKind = "gas", stationMap = null, stationLayer = null, stationNear = "place";
+function milesBetween(a, b) {
+  const R = 3958.8, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function stationOrigins() {
+  const out = [{ id: "place", label: settings.place.city || settings.place.name, lat: settings.place.lat, lon: settings.place.lon }];
+  const h = settings.commuteFromGeo;
+  if (h?.lat) out.push({ id: "home", label: "Home", lat: h.lat, lon: h.lon });
+  const w = settings.commuteToGeo;
+  if (w?.lat) out.push({ id: "work", label: "Work", lat: w.lat, lon: w.lon });
+  return out;
+}
+async function overpassOne(url, query) {
+  const r = await fetch(`${url}?data=${encodeURIComponent(query)}`, { signal: AbortSignal.timeout(25000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const j = JSON.parse(await r.text()); // a busy server answers with an error page, which fails here
+  if (!Array.isArray(j.elements)) throw new Error("no data");
+  return j;
+}
+async function overpass(query) {
+  try { return await Promise.any(OVERPASS.slice(0, 2).map((u) => overpassOne(u, query))); }
+  catch {}
+  for (const u of OVERPASS.slice(2)) { try { return await overpassOne(u, query); } catch {} }
+  throw new Error("the free map servers are busy");
+}
+async function gasStations(o) {
+  const d = await overpass(`[out:json][timeout:25];nwr["amenity"="fuel"](around:8000,${o.lat},${o.lon});out center 60;`);
+  return (d.elements || []).map((e) => {
+    const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+    const street = [t["addr:housenumber"], t["addr:street"]].filter(Boolean).join(" ");
+    return {
+      lat, lon, name: t.brand || t.name || "Gas station", sub: t.brand && t.name && t.name !== t.brand ? t.name : "",
+      addr: [street, t["addr:city"]].filter(Boolean).join(", "), zip: t["addr:postcode"] || "",
+      extra: [t["fuel:diesel"] === "yes" ? "Diesel" : "", t.opening_hours === "24/7" ? "Open 24 hours" : "", t.shop === "convenience" || t["shop"] ? "Store" : ""].filter(Boolean).join(" · "),
+    };
+  }).filter((x) => x.lat != null);
+}
+async function evStations(o) {
+  const key = settings.nlrKey || "DEMO_KEY";
+  const d = await getJSON(`https://developer.nlr.gov/api/alt-fuel-stations/v1/nearest.json?api_key=${encodeURIComponent(key)}&latitude=${o.lat}&longitude=${o.lon}&radius=6&fuel_type=ELEC&status=E&access=public&limit=60`);
+  return (d.fuel_stations || []).map((s) => ({
+    lat: s.latitude, lon: s.longitude, name: s.station_name, sub: s.ev_network && s.ev_network !== "Non-Networked" ? s.ev_network : "",
+    addr: [s.street_address, s.city].filter(Boolean).join(", "), zip: s.zip || "",
+    ports: [s.ev_dc_fast_num ? `${s.ev_dc_fast_num} fast (DC)` : "", s.ev_level2_evse_num ? `${s.ev_level2_evse_num} Level 2` : ""].filter(Boolean).join(" · "),
+    fast: !!s.ev_dc_fast_num, price: s.ev_pricing || "", hours: s.access_days_time || "",
+  }));
+}
+async function loadStations() {
+  const box = $("#stationList");
+  if (!box) return;
+  const origins = stationOrigins();
+  const o = origins.find((x) => x.id === stationNear) || origins[0];
+  $("#stationNear").innerHTML = origins.map((x) => `<button class="seg-btn${x.id === o.id ? " active" : ""}" data-near="${x.id}">Near ${esc(x.label)}</button>`).join("");
+  document.querySelectorAll("#stationKind .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.kind === stationKind));
+  const kind = stationKind, run = ++stationRun;
+  const key = `${kind}:${o.lat.toFixed(3)},${o.lon.toFixed(3)}`;
+  box.innerHTML = `<p class="muted">Finding ${kind === "gas" ? "gas stations" : "EV chargers"}…</p>`;
+  let items;
+  try {
+    const hit = stationCache.get(key);
+    // Stations rarely change: gas stations are kept for a week, chargers (and their prices) for a day.
+    if (hit && Date.now() - hit.at < (kind === "gas" ? 7 * 864e5 : 864e5)) items = hit.items;
+    else {
+      items = await (kind === "gas" ? gasStations(o) : evStations(o));
+      stationCache.set(key, { at: Date.now(), items });
+      try { localStorage.setItem(STATION_CACHE, JSON.stringify(Object.fromEntries([...stationCache].slice(-8)))); } catch {}
+    }
+  } catch (e) {
+    if (run !== stationRun) return;
+    box.innerHTML = `<p class="error">Couldn't load ${kind === "gas" ? "gas stations" : "EV chargers"} right now (${esc(e.message)}). Try again in a minute.</p>`;
+    return;
+  }
+  if (run !== stationRun) return;
+  items = items.map((x) => ({ ...x, mi: milesBetween(o, x) })).sort((a, b) => a.mi - b.mi).slice(0, 25);
+  drawStationMap(o, items);
+  if (!items.length) { box.innerHTML = `<p class="muted">Nothing found within about 5 miles.</p>`; return; }
+  box.innerHTML = `<ol class="stations">${items.map((x, i) => {
+    const dir = `https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lon}`;
+    const priceLink = stationKind === "gas" ? `<a class="chip" href="https://www.gasbuddy.com/home?search=${encodeURIComponent(x.zip || x.addr || o.label)}&fuel=1" target="_blank" rel="noopener">Prices on GasBuddy</a>` : "";
+    return `<li data-i="${i}"><span class="num">${i + 1}</span><div>
+      <div class="st-name">${esc(x.name)}${x.sub ? ` <small>${esc(x.sub)}</small>` : ""}</div>
+      <div class="st-meta">${x.mi.toFixed(1)} mi${x.addr ? " · " + esc(x.addr) : ""}</div>
+      ${stationKind === "ev" ? `<div class="st-meta">${esc(x.ports)}${x.hours ? " · " + esc(x.hours) : ""}</div><div class="st-price">${x.price ? "💲 " + esc(x.price) : "Price not listed. Check the network's app."}</div>` : x.extra ? `<div class="st-meta">${esc(x.extra)}</div>` : ""}
+      <div class="music-links">${priceLink}<a class="chip" href="${dir}" target="_blank" rel="noopener">Directions</a></div>
+    </div></li>`;
+  }).join("")}</ol>`;
+}
+function drawStationMap(o, items) {
+  const el = $("#stationMap");
+  if (!el || typeof L === "undefined") return;
+  if (!stationMap) {
+    stationMap = L.map(el, { zoomControl: true, scrollWheelZoom: false });
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, detectRetina: true, attribution: "Tiles © Esri · Stations © OpenStreetMap contributors, U.S. DOE" }).addTo(stationMap);
+  }
+  stationLayer?.remove();
+  stationLayer = L.layerGroup().addTo(stationMap);
+  L.circleMarker([o.lat, o.lon], { radius: 7, color: "#fff", weight: 2, fillColor: "#3b82f6", fillOpacity: 1 }).bindTooltip(o.label).addTo(stationLayer);
+  const pts = [[o.lat, o.lon]];
+  items.forEach((x, i) => {
+    const color = stationKind === "ev" ? (x.fast ? "#16a34a" : "#22c55e") : "#f59e0b";
+    L.marker([x.lat, x.lon], { icon: L.divIcon({ className: "st-pin", html: `<span style="background:${color}">${i + 1}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] }) })
+      .bindPopup(`<b>${esc(x.name)}</b><br>${x.mi.toFixed(1)} mi${x.price ? "<br>" + esc(x.price) : ""}`).addTo(stationLayer);
+    pts.push([x.lat, x.lon]);
+  });
+  setTimeout(() => { stationMap.invalidateSize(); stationMap.fitBounds(pts.slice(0, 13), { padding: [24, 24], maxZoom: 15 }); }, 50);
+}
+document.addEventListener("click", (e) => {
+  const k = e.target.closest("#stationKind .seg-btn");
+  if (k) { stationKind = k.dataset.kind; loadStations(); return; }
+  const n = e.target.closest("#stationNear .seg-btn");
+  if (n) { stationNear = n.dataset.near; loadStations(); }
+});
 
 // ---------- Morning brief (top of Home) ----------
 function renderBrief() {
@@ -805,7 +1136,7 @@ function openSettings() {
   $("#redfinUrl").value = settings.redfinUrl;
   $("#commuteFrom").value = settings.commuteFrom;
   $("#commuteTo").value = settings.commuteTo;
-  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey", "googleClientId", "msClientId"]) $("#" + k).value = settings[k];
+  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey", "nlrKey", "newsPlaces", "googleClientId", "msClientId"]) $("#" + k).value = settings[k];
   $("#alertsOn").checked = settings.alertsOn;
   $("#alertMove").value = settings.alertMove;
   $("#finnhubKey").value = settings.finnhubKey;
@@ -861,7 +1192,7 @@ function onSettingsClose() {
   settings.redfinUrl = isRedfinUrl(rf) ? rf : "";
   settings.commuteFrom = $("#commuteFrom").value.trim() || DEFAULTS.commuteFrom;
   settings.commuteTo = $("#commuteTo").value.trim();
-  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey", "googleClientId", "msClientId"]) settings[k] = $("#" + k).value.trim();
+  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey", "nlrKey", "newsPlaces", "googleClientId", "msClientId"]) settings[k] = $("#" + k).value.trim();
   settings.alertMove = Number($("#alertMove").value) || DEFAULTS.alertMove;
   settings.alertsOn = $("#alertsOn").checked;
   if (settings.alertsOn && "Notification" in window && Notification.permission === "default") {
@@ -878,19 +1209,21 @@ function onSettingsClose() {
   renderWatchlist();
   renderSports();
   loadGas();
+  if (document.body.dataset.page === "gas") loadStations();
+  if (document.body.dataset.page === "news-local") renderLocalNews();
   syncAlertPrefs();
   checkAlerts();
 }
 
 
 // ---------- Pages (one per tab) ----------
-const PAGES = ["home", "calendar", "weather", "commute", "markets", "sports", "gas", "news-tech", "news-world", "news-us", "news-music", "homes"];
+const PAGES = ["home", "calendar", "weather", "commute", "markets", "sports", "gas", "news-local", "news-tech", "news-world", "news-us", "news-music", "homes"];
 function showPage(id) {
   if (id === "radar") id = "weather"; // radar and wind now live on the Weather page
   if (id === "news-markets") id = "markets"; // market news now lives on the Markets page
   if (!PAGES.includes(id)) id = "home"; // the all-in-one dashboard opens first
   document.body.dataset.page = id;
-  document.querySelectorAll(".pages > section").forEach((s) => s.classList.toggle("current", id === "home" || s.id === id || s.dataset.pageOf === id));
+  document.querySelectorAll(".pages > section").forEach((s) => s.classList.toggle("current", (id === "home" && !s.hasAttribute("data-tab-only")) || s.id === id || s.dataset.pageOf === id));
   document.querySelectorAll(".tabs a").forEach((a) => {
     const on = a.dataset.page === id;
     a.classList.toggle("active", on);
@@ -899,6 +1232,8 @@ function showPage(id) {
   });
   window.scrollTo(0, 0);
   if ((id === "weather" || id === "home") && map) setTimeout(() => map.invalidateSize(), 50); // the map was hidden, so re-measure it
+  if (id === "gas") loadStations(); // looked up only when the Gas tab is open (results are kept for 30 minutes)
+  if (id === "news-local") renderLocalNews();
 }
 function initPages() {
   addEventListener("hashchange", () => showPage(location.hash.slice(1)));
@@ -906,7 +1241,7 @@ function initPages() {
   // Swipe left or right to change pages on a phone (not on the map, which uses swipes to pan).
   let x0 = null, y0 = 0;
   document.addEventListener("touchstart", (e) => {
-    x0 = e.target.closest(".map, .hourly, .tabs, input, dialog") ? null : e.touches[0].clientX; y0 = e.touches[0].clientY;
+    x0 = e.target.closest(".map, .station-map, .hourly, .tabs, input, dialog") ? null : e.touches[0].clientX; y0 = e.touches[0].clientY;
   }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (x0 == null) return;

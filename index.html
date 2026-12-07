@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- Only this app's own scripts can run, and the page can only talk to the services listed here.
        This keeps calendar data and sign-in tokens from being sent anywhere else. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https:; media-src https:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.weather.gov https://opengeo.ncep.noaa.gov https://api.coingecko.com https://finnhub.io https://nominatim.openstreetmap.org https://router.project-osrm.org https://api.eia.gov https://www.googleapis.com https://tasks.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://graph.microsoft.com https://login.microsoftonline.com; frame-src https://embed.windy.com https://embed.waze.com https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https:; media-src https:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.weather.gov https://opengeo.ncep.noaa.gov https://api.coingecko.com https://finnhub.io https://nominatim.openstreetmap.org https://router.project-osrm.org https://api.eia.gov https://developer.nlr.gov https://maps.mail.ru https://overpass.private.coffee https://overpass.kumi.systems https://overpass-api.de https://api.gdeltproject.org https://www.googleapis.com https://tasks.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://graph.microsoft.com https://login.microsoftonline.com; frame-src https://embed.windy.com https://embed.waze.com https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MyDash</title>
   <meta name="description" content="My daily dashboard: weather, markets, news, music and homes.">
@@ -33,7 +33,7 @@
 
   <nav class="tabs" aria-label="Pages" role="tablist">
     <a href="#home" data-page="home">🏠 Home</a><a href="#calendar" data-page="calendar">📅 Today</a><a href="#weather" data-page="weather">⛅ Weather</a><a href="#commute" data-page="commute">🚗 Commute</a>
-    <a href="#markets" data-page="markets">📈 Markets</a><a href="#sports" data-page="sports">🏈 Sports</a><a href="#gas" data-page="gas">⛽ Gas</a>
+    <a href="#markets" data-page="markets">📈 Markets</a><a href="#sports" data-page="sports">🏈 Sports</a><a href="#gas" data-page="gas">⛽ Gas</a><a href="#news-local" data-page="news-local">📍 Local</a>
     <a href="#news-tech" data-page="news-tech">💻 Tech</a><a href="#news-world" data-page="news-world">🌍 World</a>
     <a href="#news-us" data-page="news-us">🇺🇸 U.S.</a><a href="#news-music" data-page="news-music">🎵 Music</a>
     <a href="#homes" data-page="homes">🏡 Real estate</a>
@@ -105,7 +105,12 @@
         <span id="mktUpdated" class="stamp"></span>
       </div>
       <div id="btcBox" class="quote big loading">Loading bitcoin…</div>
+      <p id="mktStatus" class="mkt-status"></p>
       <div id="stockList" class="quotes loading">Loading stocks…</div>
+      <div id="futuresWrap" hidden>
+        <h3 class="sub">Futures (market closed)</h3>
+        <div id="futuresList" class="quotes"></div>
+      </div>
       <h3 class="sub">Your watchlist</h3>
       <div id="watchList" class="quotes"></div>
       <p id="mktNote" class="fine"></p>
@@ -124,8 +129,22 @@
       <div id="gasLinks" class="link-buttons"></div>
       <p class="fine">Averages: U.S. Energy Information Administration, weekly, regular unleaded. Station prices: GasBuddy.</p>
     </section>
+    <section id="stations" class="card" data-page-of="gas" data-tab-only>
+      <div class="card-head"><h2>Stations near you</h2></div>
+      <div class="station-bar">
+        <div id="stationKind" class="seg" role="tablist">
+          <button class="seg-btn active" data-kind="gas" role="tab">⛽ Gas</button>
+          <button class="seg-btn" data-kind="ev" role="tab">🔌 EV charging</button>
+        </div>
+        <div id="stationNear" class="seg"></div>
+      </div>
+      <div id="stationMap" class="station-map"></div>
+      <div id="stationList"></div>
+      <p class="fine">Gas stations: OpenStreetMap. There's no free source for each station's pump price, so each one links to GasBuddy. EV chargers and their prices: U.S. Department of Energy station locator, as reported by each network.</p>
+    </section>
 
     <section id="news-markets" class="card news" data-section="markets" data-page-of="markets"></section>
+    <section id="news-local" class="card news" data-section="local" data-tab-only></section>
     <section id="news-tech" class="card news" data-section="tech"></section>
     <section id="news-world" class="card news" data-section="world"></section>
     <section id="news-us" class="card news" data-section="us"></section>
@@ -185,6 +204,9 @@
       <label>Your teams (comma separated)
         <input id="sportsTeams" type="text" placeholder="e.g. Commanders, Wizards, Capitals, Buccaneers" autocomplete="off">
       </label>
+      <label>Local news places (separate with ;, up to 5)
+        <input id="newsPlaces" type="text" placeholder="e.g. Arlington, VA; Tampa, FL" autocomplete="off">
+      </label>
       <label>Watchlist stocks (comma separated)
         <input id="watchStocks" type="text" placeholder="e.g. AAPL, NVDA, MSFT" autocomplete="off">
       </label>
@@ -193,6 +215,9 @@
       </label>
       <label>EIA API key (free, for gas price averages)
         <input id="eiaKey" type="password" placeholder="Get one free at eia.gov/opendata" autocomplete="off">
+      </label>
+      <label>EV charger key (optional, free at developer.nlr.gov; a shared demo key works without it)
+        <input id="nlrKey" type="password" placeholder="Leave blank to use the demo key" autocomplete="off">
       </label>
       <h3 class="sub">Calendar sign-in (see the setup guide on the Today page)</h3>
       <label>Google OAuth client ID

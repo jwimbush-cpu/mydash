@@ -20,6 +20,26 @@
       "label": "QQQ"
     }
   ],
+  "_localNews": "Local news built on the server for these public default places only. Places added in the app's Settings stay on the device, and the app looks those up itself.",
+  "localNews": { "places": [
+    { "name": "Arlington, VA", "query": "\"Arlington, VA\" OR \"Arlington County\" OR \"Arlington, Virginia\" OR ARLnow" },
+    { "name": "Tampa, FL", "query": "\"Tampa, FL\" OR \"Tampa, Florida\" OR \"Hillsborough County, Florida\" OR \"Hillsborough County, FL\" OR \"City of Tampa\" OR \"Tampa City Council\" -Buccaneers -Bucs -Lightning -Rays" }
+  ] },
+  "_futures": "Shown on the Markets tab when the U.S. stock market is closed.",
+  "futures": [
+    {
+      "symbol": "ES=F",
+      "label": "S&P 500 futures"
+    },
+    {
+      "symbol": "YM=F",
+      "label": "Dow futures"
+    },
+    {
+      "symbol": "NQ=F",
+      "label": "Nasdaq 100 futures"
+    }
+  ],
   "itemsPerSection": 18,
   "_sports": "Leagues whose scores are fetched. Pick your teams in the app's Settings (kept on your device).",
   "sports": [
