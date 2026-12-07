@@ -416,6 +416,7 @@ async function loadFeedNow() {
   }
   $("#feedStamp").textContent = feed ? `News and stock prices updated ${ago(feed.generatedAt)}` : "News feed not built yet. It appears after the first scheduled update.";
   renderNews();
+  renderLocalNews(); // on Home too, as a short list
   renderStocks();
 }
 // News: a compact list on Home; on its own tab, a lead story and picture cards with a source filter.
@@ -1275,7 +1276,6 @@ function showPage(id) {
   window.scrollTo(0, 0);
   if ((id === "weather" || id === "home") && map) setTimeout(() => map.invalidateSize(), 50); // the map was hidden, so re-measure it
   if (id === "gas") loadStations(); // looked up only when the Gas tab is open (results are kept for 30 minutes)
-  if (id === "news-local") renderLocalNews();
 }
 function initPages() {
   addEventListener("hashchange", () => showPage(location.hash.slice(1)));

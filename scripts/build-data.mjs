@@ -295,7 +295,7 @@ async function buildLocal() {
     const q = entry.query || `"${city}, ${st}" OR "${city}, ${stName}"`;
     let items = [], from = "";
     try {
-      items = parseBing(await get(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&qft=interval%3d%227%22&form=PTFTNR&format=rss&setlang=en-US&cc=US`));
+      items = parseBing(await get(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&qft=interval%3d%227%22&form=PTFTNR&format=rss&setlang=en-US&cc=US&mkt=en-US`));
       from = "bing";
     } catch (e) { errors.push(`local ${place} (Bing): ${e.message}`); }
     try { items = items.concat(parseGoogleNews(await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q + " when:3d")}&hl=en-US&gl=US&ceid=US:en`))); from += "+google"; }
@@ -317,8 +317,8 @@ async function buildLocal() {
     const have = new Set(outlets.map((i) => i.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60)));
     const per = {};
     for (const i of outlets) per[i.source] = (per[i.source] || 0) + 1;
-    const extra = items.filter((i) => !have.has(i.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60)) && (per[i.source] = (per[i.source] || 0) + 1) <= 4).slice(0, 8);
-    out[place] = [...outlets, ...extra].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).slice(0, 26);
+    const extra = items.filter((i) => !have.has(i.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60)) && (per[i.source] = (per[i.source] || 0) + 1) <= 4).slice(0, 12);
+    out[place] = [...outlets, ...extra.map((i) => ({ ...i, searched: true }))].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).slice(0, 26);
     feedCounts.push(`local ${place}: ${out[place].length} from ${from}`);
   }));
   return out;
@@ -439,8 +439,15 @@ const localItems = Object.values(local).flat();
 const pageImages = await addPageImages([...sectionEntries.flatMap(([, s]) => s.items), ...localItems]);
 // Local stories still without a picture get Bing's thumbnail of the story.
 for (const i of localItems) { if (!i.image && i.thumb && (await imageWorks(i.thumb))) i.image = i.thumb; delete i.thumb; }
-// Lead each place's list with its newest story that has a picture.
-for (const list of Object.values(local)) { const k = list.findIndex((i) => i.image); if (k > 0) list.unshift(...list.splice(k, 1)); }
+// Searched stories that still have no picture are left out (Google News links hide the outlet's
+// page, so there's no picture to find); the area outlets' own stories always stay.
+for (const [k, list] of Object.entries(local)) {
+  // Also skip searched stories in other languages (search sometimes returns foreign outlets).
+  local[k] = list.filter((i) => !i.searched || (i.image && !/[^\x00-\x7F‘’“”—–…éèáíóúñ·•]/.test(i.title)));
+  for (const i of local[k]) delete i.searched;
+  // Lead with the newest story that has a picture.
+  const n = local[k].findIndex((i) => i.image); if (n > 0) local[k].unshift(...local[k].splice(n, 1));
+}
 const pictureCoverage = checkPictures([...sectionEntries.map(([k, s]) => [k, s.items]), ...Object.entries(local).map(([k, v]) => ["local " + k, v])]);
 if (sectionEntries.find(([k]) => k === "music")) await addPreviews(sectionEntries.find(([k]) => k === "music")[1].items);
 
