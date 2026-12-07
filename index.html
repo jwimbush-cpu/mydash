@@ -29,7 +29,7 @@
   </header>
 
   <nav class="tabs" aria-label="Pages" role="tablist">
-    <a href="#home" data-page="home">🏠 Home</a><a href="#weather" data-page="weather">⛅ Weather</a><a href="#radar" data-page="radar">📡 Radar</a>
+    <a href="#home" data-page="home">🏠 Home</a><a href="#weather" data-page="weather">⛅ Weather</a><a href="#radar" data-page="radar">📡 Radar</a><a href="#commute" data-page="commute">🚗 Commute</a>
     <a href="#markets" data-page="markets">📈 Markets</a><a href="#news-markets" data-page="news-markets">💹 Market news</a>
     <a href="#news-tech" data-page="news-tech">💻 Tech</a><a href="#news-world" data-page="news-world">🌍 World</a>
     <a href="#news-us" data-page="news-us">🇺🇸 U.S.</a><a href="#news-music" data-page="news-music">🎵 Music</a>
@@ -70,6 +70,16 @@
         <span id="radarTime" class="stamp"></span>
       </div>
       <p class="fine"><span id="radarNote"></span> Radar: NOAA MRMS (quality-controlled NEXRAD), last hour. Wind: Windy.com.</p>
+    </section>
+
+    <section id="commute" class="card span-2">
+      <div class="card-head">
+        <h2>Commute and traffic</h2>
+        <span id="commuteUpdated" class="stamp"></span>
+      </div>
+      <div id="commuteBody" class="loading">Loading commute…</div>
+      <div class="map-wrap"><iframe id="trafficMap" class="map" title="Live traffic map" loading="lazy" referrerpolicy="no-referrer"></iframe></div>
+      <p class="fine">Live traffic map: Waze. Drive estimate: OpenStreetMap routing (no traffic). Tap Google Maps or Waze for a live-traffic arrival time.</p>
     </section>
 
     <section id="markets" class="card">
@@ -120,6 +130,13 @@
           <select id="windUnit"><option value="mph">mph</option><option value="kmh">km/h</option><option value="kn">knots</option></select>
         </label>
       </div>
+      <label>Commute from
+        <input id="commuteFrom" type="text" placeholder="Start address, e.g. Arlington, VA" autocomplete="street-address">
+      </label>
+      <label>Commute to
+        <input id="commuteTo" type="text" placeholder="Work address" autocomplete="off">
+      </label>
+      <p class="fine">Commute addresses are saved on this device only.</p>
       <label>Home search area (separate from the weather location)
         <input id="homeArea" type="text" placeholder="City, ST — e.g. Tampa, FL" autocomplete="off">
       </label>

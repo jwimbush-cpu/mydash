@@ -9,6 +9,11 @@ const DEFAULTS = {
   homeMax: 450000,
   homeArea: "Tampa, FL", // home search area, separate from the weather location
   redfinUrl: "", // optional saved-search link pasted by the user; stays on this device
+  // Commute addresses are typed in Settings and kept on this device only (the code is public).
+  commuteFrom: "Arlington, VA",
+  commuteTo: "",
+  commuteFromGeo: null, // { lat, lon, label } looked up from the address
+  commuteToGeo: null,
   finnhubKey: "",
 };
 const STORE_KEY = "mydash.settings.v1";
@@ -369,6 +374,67 @@ function parseArea(text = "") {
   return state ? { city, state } : {};
 }
 
+
+// ---------- Commute and traffic ----------
+// Addresses are looked up with OpenStreetMap's Nominatim (once per address, then saved),
+// the drive estimate comes from the public OSRM router (no traffic), live traffic is a
+// Waze map, and the Google Maps / Waze buttons give a live-traffic arrival time.
+async function geocode(address) {
+  const d = await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=${encodeURIComponent(address)}`, { headers: { "accept-language": "en" } });
+  if (!d.length) throw new Error(`couldn't find "${address}"`);
+  return { lat: Number(d[0].lat), lon: Number(d[0].lon), label: address };
+}
+async function commuteGeo(key) {
+  const addr = settings[key], geoKey = key + "Geo";
+  if (!addr) return null;
+  if (settings[geoKey]?.label === addr) return settings[geoKey];
+  settings[geoKey] = await geocode(addr);
+  saveSettings();
+  return settings[geoKey];
+}
+const fmtDuration = (sec) => { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+async function loadCommute() {
+  const body = $("#commuteBody");
+  const { commuteFrom: from, commuteTo: to } = settings;
+  if (!to) {
+    body.classList.remove("loading");
+    body.innerHTML = `<p>Add your work address to see your commute.</p><button class="btn primary" id="commuteSetup">Set commute in Settings</button>`;
+    $("#commuteSetup").onclick = () => { openSettings(); $("#commuteTo").focus(); };
+    $("#trafficMap").hidden = true;
+    return;
+  }
+  const gm = (mode) => `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}&travelmode=${mode}`;
+  let a, b, estimate = "";
+  try {
+    [a, b] = await Promise.all([commuteGeo("commuteFrom"), commuteGeo("commuteTo")]);
+    const r = await getJSON(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`);
+    const route = r.routes?.[0];
+    if (route) estimate = `<div class="commute-time"><span class="big-num">${fmtDuration(route.duration)}</span> by car without traffic · ${(route.distance / 1609.34).toFixed(1)} mi</div>`;
+  } catch (e) {
+    estimate = `<p class="error">Couldn't estimate the drive (${esc(e.message)}). The buttons below still work.</p>`;
+  }
+  body.classList.remove("loading");
+  body.innerHTML = `
+    <div class="commute-route"><div><b>From</b> ${esc(from)}</div><div><b>To</b> ${esc(to)}</div></div>
+    ${estimate}
+    <div class="link-buttons commute-links">
+      <a href="${esc(gm("driving"))}" target="_blank" rel="noopener">🚗 Drive time with live traffic <span>Google Maps ↗</span></a>
+      ${b ? `<a href="https://waze.com/ul?ll=${b.lat},${b.lon}&navigate=yes" target="_blank" rel="noopener">🧭 Navigate <span>Waze ↗</span></a>` : ""}
+      <a href="${esc(gm("transit"))}" target="_blank" rel="noopener">🚇 Metro and bus <span>Google Maps ↗</span></a>
+    </div>`;
+  $("#commuteUpdated").textContent = `Updated ${fmtTime(Date.now())}`;
+  const map = $("#trafficMap");
+  if (a && b) {
+    // Center the live traffic map between home and work.
+    const lat = ((a.lat + b.lat) / 2).toFixed(5), lon = ((a.lon + b.lon) / 2).toFixed(5);
+    const km = Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180)) * 111;
+    const zoom = km < 6 ? 13 : km < 15 ? 12 : km < 35 ? 11 : 10;
+    const src = `https://embed.waze.com/iframe?zoom=${zoom}&lat=${lat}&lon=${lon}`;
+    if (map.dataset.src !== src) map.src = map.dataset.src = src;
+    map.hidden = false;
+  } else map.hidden = true;
+}
+
 // ---------- Settings dialog ----------
 const STATES = { Alabama:"AL",Alaska:"AK",Arizona:"AZ",Arkansas:"AR",California:"CA",Colorado:"CO",Connecticut:"CT",Delaware:"DE","District of Columbia":"DC",Florida:"FL",Georgia:"GA",Hawaii:"HI",Idaho:"ID",Illinois:"IL",Indiana:"IN",Iowa:"IA",Kansas:"KS",Kentucky:"KY",Louisiana:"LA",Maine:"ME",Maryland:"MD",Massachusetts:"MA",Michigan:"MI",Minnesota:"MN",Mississippi:"MS",Missouri:"MO",Montana:"MT",Nebraska:"NE",Nevada:"NV","New Hampshire":"NH","New Jersey":"NJ","New Mexico":"NM","New York":"NY","North Carolina":"NC","North Dakota":"ND",Ohio:"OH",Oklahoma:"OK",Oregon:"OR",Pennsylvania:"PA","Rhode Island":"RI","South Carolina":"SC","South Dakota":"SD",Tennessee:"TN",Texas:"TX",Utah:"UT",Vermont:"VT",Virginia:"VA",Washington:"WA","West Virginia":"WV",Wisconsin:"WI",Wyoming:"WY","Puerto Rico":"PR" };
 let pendingPlace = null, searchTimer;
@@ -382,6 +448,8 @@ function openSettings() {
   $("#homeMax").value = settings.homeMax;
   $("#homeArea").value = settings.homeArea;
   $("#redfinUrl").value = settings.redfinUrl;
+  $("#commuteFrom").value = settings.commuteFrom;
+  $("#commuteTo").value = settings.commuteTo;
   $("#finnhubKey").value = settings.finnhubKey;
   $("#settings").showModal();
 }
@@ -433,6 +501,8 @@ function onSettingsClose() {
   settings.homeArea = $("#homeArea").value.trim() || DEFAULTS.homeArea;
   const rf = $("#redfinUrl").value.trim();
   settings.redfinUrl = isRedfinUrl(rf) ? rf : "";
+  settings.commuteFrom = $("#commuteFrom").value.trim() || DEFAULTS.commuteFrom;
+  settings.commuteTo = $("#commuteTo").value.trim();
   settings.finnhubKey = $("#finnhubKey").value.trim();
   saveSettings();
   loadWeather();
@@ -440,11 +510,12 @@ function onSettingsClose() {
   if (!$("#windMap").hidden) switchMap("wind");
   renderHomes();
   renderStocks();
+  loadCommute();
 }
 
 
 // ---------- Pages (one per tab) ----------
-const PAGES = ["home", "weather", "radar", "markets", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
+const PAGES = ["home", "weather", "radar", "commute", "markets", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
 function showPage(id) {
   if (!PAGES.includes(id)) id = "home"; // the all-in-one dashboard opens first
   document.body.dataset.page = id;
@@ -482,6 +553,7 @@ function refreshAll() {
   $("#today").textContent = new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
   loadWeather();
   loadFeed().then(loadBitcoin);
+  loadCommute();
   if (map) loadRadar();
 }
 let deferredInstall = null;

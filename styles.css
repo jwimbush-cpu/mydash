@@ -125,6 +125,13 @@ body[data-page="home"] .pages .map { height: 420px; }
 .seg-btn { background: none; border: 0; color: var(--muted); padding: .3rem .8rem; font: inherit; font-size: .82rem; cursor: pointer; }
 .seg-btn.active { background: var(--accent); color: #fff; }
 
+/* Commute */
+.commute-route { display: grid; gap: .2rem; font-size: .92rem; margin-bottom: .6rem; }
+.commute-route b { color: var(--muted); font-weight: 500; display: inline-block; width: 3rem; }
+.commute-time { margin: .4rem 0 .8rem; color: var(--muted); }
+.commute-time .big-num { font-size: 1.9rem; font-weight: 300; color: var(--text); margin-right: .3rem; }
+.commute-links { margin-bottom: .8rem; }
+
 /* Markets */
 .quote { display: grid; grid-template-columns: 1fr auto; gap: .1rem .6rem; align-items: center; padding: .5rem 0; border-bottom: 1px solid var(--line); }
 .quote .sym { font-weight: 700; }
@@ -218,6 +225,17 @@ body[data-page="radar"] #bg .fx2 { display: block; left: 50%; top: 55%; width: 1
   background: conic-gradient(from 0deg, rgb(74 222 128 / .45), rgb(74 222 128 / .08) 40deg, transparent 70deg); animation: spin 5s linear infinite; }
 body[data-page="radar"] #bg .fx3 { display: block; width: 14px; height: 14px; border-radius: 50%; left: 62%; top: 38%; background: #4ade80;
   box-shadow: 0 0 18px 6px rgb(74 222 128 / .7), 22vw 25vh 0 -2px #4ade80, -30vw 12vh 0 -3px #4ade80; animation: blip 5s ease-out infinite; }
+
+/* Commute: night highway with moving lane lines and light trails. */
+body[data-page="commute"] #bg { background: linear-gradient(180deg, #0b1026 0%, #1e1b4b 45%, #111827 100%); }
+body[data-page="commute"] #bg .fx1 { display: block; left: 50%; bottom: -10vh; width: 120vw; height: 70vh; margin-left: -60vw; transform: perspective(500px) rotateX(62deg); transform-origin: bottom;
+  background: linear-gradient(90deg, transparent 48.8%, #facc15 49%, #facc15 51%, transparent 51.2%) 0 0 / 100% 120px, linear-gradient(90deg, #1f2937, #374151 20%, #374151 80%, #1f2937);
+  background-repeat: repeat-y, no-repeat; animation: road 0.9s linear infinite; }
+body[data-page="commute"] #bg .fx2, body[data-page="commute"] #bg .fx3 { display: block; left: -40vw; height: 3px; width: 40vw; border-radius: 3px; filter: blur(1px); animation: trail 2.6s linear infinite; }
+body[data-page="commute"] #bg .fx2 { top: 38vh; background: linear-gradient(90deg, transparent, #f87171, #fecaca); box-shadow: 0 14px 0 #ef4444, 0 30px 0 #fca5a5; }
+body[data-page="commute"] #bg .fx3 { top: 46vh; background: linear-gradient(90deg, transparent, #fde68a, #fff); box-shadow: 0 16px 0 #fef3c7, 0 34px 0 #fde68a; animation-duration: 1.9s; animation-delay: -1s; }
+@keyframes road { to { background-position: 0 120px, 0 0; } }
+@keyframes trail { to { transform: translateX(180vw); } }
 
 /* Markets: trading-floor green with a scrolling price chart and grid. */
 body[data-page="markets"] #bg, body[data-page="news-markets"] #bg { background: linear-gradient(160deg, #022c22 0%, #064e3b 50%, #0f172a 100%); }
