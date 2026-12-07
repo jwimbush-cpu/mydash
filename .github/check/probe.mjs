@@ -6,6 +6,9 @@ console.log("CHECK futures", JSON.stringify((feed.futures || []).map((f) => [f.l
 console.log("CHECK stock0", JSON.stringify(feed.stocks?.[0]));
 const nfl = (feed.sports || []).filter((g) => g.league === "NFL");
 console.log("CHECK games", nfl.length, JSON.stringify(nfl.slice(0, 2).map((g) => [g.name, g.state, g.id, g.path, g.broadcast, g.venue, g.links?.length])));
+console.log("CHECK detailCount", nfl.filter((g) => g.detail).length, JSON.stringify(nfl.find((g) => g.detail?.videos?.length)?.detail || {}).slice(0, 700));
+console.log("CHECK localFeed", JSON.stringify(Object.fromEntries(Object.entries(feed.local || {}).map(([k, v]) => [k, v.length + " | " + v.slice(0, 6).map((i) => i.source + ": " + i.title.slice(0, 60)).join(" | ")]))));
+console.log("CHECK errors", JSON.stringify(feed.errors).slice(0, 800));
 const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: 1200, height: 1000 }, serviceWorkers: "block", timezoneId: "America/New_York" });
 // Serve this branch's files at the real site address, so outside services see the real origin.
@@ -31,6 +34,7 @@ if (await page.$(".game[data-game]")) {
 } else console.log("CHECK no games");
 await page.goto("https://jwimbush-cpu.github.io/mydash/#gas"); await page.waitForTimeout(15000);
 console.log("CHECK gas", await txt("#stationList"));
+await page.click('#stationNear .seg-btn');
 await page.click('#stationKind [data-kind="ev"]'); await page.waitForTimeout(6000);
 console.log("CHECK ev", await txt("#stationList"));
 const shot = await page.screenshot({ type: "jpeg", quality: 45 });

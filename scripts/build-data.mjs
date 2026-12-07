@@ -236,6 +236,57 @@ async function buildSports() {
   return out;
 }
 
+// ---------- Game details (ESPN's game summary; browsers can't read it, CORS) ----------
+// For each game that has started or starts within two days: highlight videos, scoring plays,
+// leaders and stories, kept small. The app shows them when a game is tapped.
+async function addGameDetails(games) {
+  const soon = Date.now() + 2 * 864e5;
+  const todo = games.filter((g) => g.id && g.path && (g.state !== "pre" || Date.parse(g.date) < soon)).slice(0, 40);
+  const https = (u) => /^https:\/\//.test(u || "") ? u : "";
+  for (let i = 0; i < todo.length; i += 8) {
+    await Promise.all(todo.slice(i, i + 8).map(async (g) => {
+      try {
+        const d = JSON.parse(await get(`https://site.api.espn.com/apis/site/v2/sports/${g.path}/summary?event=${encodeURIComponent(g.id)}`));
+        g.detail = {
+          videos: (d.videos || []).map((v) => ({ title: v.headline || "", thumb: https(v.thumbnail), href: https(v.links?.web?.href) })).filter((v) => v.href).slice(0, 4),
+          plays: (d.scoringPlays || []).slice(-8).map((p) => ({ period: p.period?.number ?? "", clock: p.clock?.displayValue || "", team: p.team?.abbreviation || "", text: p.text || "", away: p.awayScore ?? "", home: p.homeScore ?? "" })),
+          leaders: (d.leaders || []).map((t) => ({ team: t.team?.abbreviation || "",
+            items: (t.leaders || []).slice(0, 3).filter((c) => c.leaders?.[0]).map((c) => ({ cat: c.displayName || "", name: c.leaders[0].athlete?.shortName || c.leaders[0].athlete?.displayName || "", value: c.leaders[0].displayValue || "" })) }))
+            .filter((t) => t.items.length),
+          news: (d.news?.articles || []).map((a) => ({ title: a.headline || "", href: https(a.links?.web?.href) })).filter((a) => a.href).slice(0, 3),
+        };
+      } catch (e) { errors.push(`game ${g.name}: ${e.message}`); }
+    }));
+  }
+}
+
+// ---------- Local news for the public default places (Google News search) ----------
+// Places a person adds in Settings stay on their device; the app looks those up itself.
+const STATE_NAMES = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming" };
+async function buildLocal() {
+  const out = {};
+  await Promise.all((config.localNews?.places || []).map(async (place) => {
+    const [city, st] = place.split(",").map((x) => x.trim());
+    const q = `"${city}" ${STATE_NAMES[(st || "").toUpperCase()] || st || ""} when:3d`.trim();
+    try {
+      const xml = await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`);
+      const seen = new Set();
+      out[place] = (xml.match(/<item\b[\s\S]*?<\/item>/gi) || []).map((b) => {
+        const source = stripTags(tag(b, "source")) || "Google News";
+        let title = stripTags(tag(b, "title"));
+        if (title.endsWith(" - " + source)) title = title.slice(0, -(source.length + 3));
+        const date = Date.parse(stripTags(tag(b, "pubDate")));
+        return { title, link: stripTags(tag(b, "link")), source, date: date ? new Date(date).toISOString() : null };
+      }).filter((i) => {
+        const k = i.title.toLowerCase().slice(0, 60);
+        if (!i.title || !/^https:/.test(i.link) || seen.has(k)) return false;
+        seen.add(k); return true;
+      }).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).slice(0, 30);
+    } catch (e) { errors.push(`local ${place}: ${e.message}`); }
+  }));
+  return out;
+}
+
 // ---------- Quote of the day ----------
 // ZenQuotes first (attribution shown in the app); if it's unreachable, a quote from this
 // list of public-domain sayings, chosen by the date so it changes once a day.
@@ -325,7 +376,8 @@ const futures = (await Promise.all((config.futures || []).map(async (e) => {
   const q = await quote(e.symbol);
   return q && { ...q, label: e.label || e.symbol, index: true };
 }))).filter(Boolean);
-const [sports, quoteOfDay] = await Promise.all([buildSports(), buildQuote()]);
+const [sports, quoteOfDay, local] = await Promise.all([buildSports(), buildQuote(), buildLocal()]);
+await addGameDetails(sports);
 const pageImages = await addPageImages(sectionEntries.flatMap(([, s]) => s.items));
 if (sectionEntries.find(([k]) => k === "music")) await addPreviews(sectionEntries.find(([k]) => k === "music")[1].items);
 
@@ -336,6 +388,7 @@ const out = {
   futures,
   sections: Object.fromEntries(sectionEntries),
   sports,
+  local,
   quote: quoteOfDay,
   errors,
 };

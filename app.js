@@ -428,7 +428,7 @@ const LOCAL_CACHE = "mydash.localnews.v1";
 let localPick = "";
 function newsPlaces() {
   const raw = (settings.newsPlaces || "").split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
-  const out = raw.length ? raw : [settings.place.name];
+  const out = raw.length ? raw : [settings.place.name, settings.homeArea].filter(Boolean);
   return [...new Set(out)].slice(0, 5);
 }
 function localQuery(place) {
@@ -492,14 +492,16 @@ async function renderLocalNews() {
   const ol = $("ol", el);
   ol.innerHTML = `<li class="muted">Finding news for ${esc(pick)}…</li>`;
   try {
-    const items = await gdeltFetch(pick);
+    const built = feed?.local?.[pick];
+    const items = built?.length ? built.map((i) => ({ ...i, inTitle: true })) : await gdeltFetch(pick);
     if (run !== localRun) return;
     const { name } = localQuery(pick);
     ol.innerHTML = items.length
       ? items.map((i, n) => newsItem({ ...i, mine: i.inTitle ? "" : `Mentions ${name}` }, "local", n)).join("")
       : `<li class="muted">No stories about ${esc(pick)} in the last 3 days.</li>`;
     ol.insertAdjacentHTML("beforeend", `<li class="more-local"><a class="chip" href="https://news.google.com/search?q=${encodeURIComponent(pick)}&hl=en-US&gl=US&ceid=US:en" target="_blank" rel="noopener">More ${esc(name)} news on Google News ↗</a></li>`);
-    $(".stamp", el).textContent = `${new Set(items.map((i) => i.source)).size} sources · last 3 days`;
+    const n = new Set(items.map((i) => i.source)).size;
+    $(".stamp", el).textContent = `${n} source${n === 1 ? "" : "s"} · last 3 days`;
   } catch (e) {
     if (run !== localRun) return;
     ol.innerHTML = `<li class="error">Couldn't load news for ${esc(pick)} (${esc(e.message)}). Try again in a minute, or <a href="https://news.google.com/search?q=${encodeURIComponent(pick)}&hl=en-US&gl=US&ceid=US:en" target="_blank" rel="noopener">open ${esc(pick)} on Google News</a>.</li>`;
@@ -842,33 +844,31 @@ function renderSports() {
     $("#sportsAll").onclick = (e) => { e.preventDefault(); drawGames(games.slice(0, 12), picks); };
     return;
   }
+  const opened = [...body.querySelectorAll("li.game.open")].map((li) => li.dataset.game);
   body.innerHTML = groups.map(([title, gs]) => `<h3 class="sub">${esc(title)}</h3>${gamesHtml(gs, picks)}`).join("") +
     (picks.length ? "" : `<p class="muted">Pick your teams in Settings to see their games here too.</p>`);
+  // Games that were open stay open (with fresh details) after the automatic refresh.
+  opened.forEach((id) => { const li = body.querySelector(`li.game[data-game="${CSS.escape(id)}"]`); if (li) openGame(li); });
 }
-// Tap a game: its details from ESPN's public game summary (scoring, leaders, highlights, stories, links).
-async function openGame(li) {
+// Tap a game: its details (scoring, leaders, highlights, stories, links), built with the scores.
+function openGame(li) {
   const open = li.classList.toggle("open");
   li.setAttribute("aria-expanded", open);
   li.querySelector(".gdetail")?.remove();
   if (!open) return;
   const g = gameById.get(li.dataset.game) || {};
-  const box = Object.assign(document.createElement("div"), { className: "gdetail", innerHTML: `<p class="muted">Loading game details…</p>` });
+  const box = Object.assign(document.createElement("div"), { className: "gdetail" });
   li.append(box);
   const links = (g.links || []).map((l) => `<a class="chip" href="${esc(safeUrl(l.href))}" target="_blank" rel="noopener">${esc(l.text)}</a>`).join("");
   const facts = [g.broadcast && `📺 ${esc(g.broadcast)}`, g.venue && `🏟️ ${esc(g.venue)}`].filter(Boolean).join(" · ");
+  // Details come with the scores from the 30-minute (10 during NFL games) update.
+  const d = g.detail || {};
   let more = "";
-  try {
-    if (!li.dataset.path || !li.dataset.game) throw new Error("no id");
-    const d = await getJSON(`https://site.api.espn.com/apis/site/v2/sports/${li.dataset.path}/summary?event=${encodeURIComponent(li.dataset.game)}`);
-    const vids = (d.videos || []).filter((v) => v.links?.web?.href).slice(0, 4);
-    if (vids.length) more += `<h4>▶ Highlights</h4><div class="vids">${vids.map((v) => `<a href="${esc(safeUrl(v.links.web.href))}" target="_blank" rel="noopener">${v.thumbnail ? `<img src="${esc(safeUrl(v.thumbnail))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>` : ""}<span>${esc(v.headline || "Video")}</span></a>`).join("")}</div>`;
-    const plays = (d.scoringPlays || []).slice(-8);
-    if (plays.length) more += `<h4>Scoring</h4><ul class="plays">${plays.map((p) => `<li><span class="meta">Q${esc(p.period?.number ?? "")} ${esc(p.clock?.displayValue || "")} · ${esc(p.team?.abbreviation || "")}</span> ${esc(p.text || "")} <b>${esc(p.awayScore ?? "")}–${esc(p.homeScore ?? "")}</b></li>`).join("")}</ul>`;
-    const leaders = (d.leaders || []).map((t) => `<div><b>${esc(t.team?.abbreviation || "")}</b> ${(t.leaders || []).slice(0, 3).map((c) => c.leaders?.[0] ? `${esc(c.displayName)}: ${esc(c.leaders[0].athlete?.shortName || c.leaders[0].athlete?.displayName || "")} ${esc(c.leaders[0].displayValue || "")}` : "").filter(Boolean).join(" · ")}</div>`).join("");
-    if (leaders.replace(/<[^>]+>/g, "").trim()) more += `<h4>Leaders</h4><div class="leaders">${leaders}</div>`;
-    const news = (d.news?.articles || []).filter((a) => a.links?.web?.href).slice(0, 3);
-    if (news.length) more += `<h4>Stories</h4><ul class="plays">${news.map((a) => `<li><a href="${esc(safeUrl(a.links.web.href))}" target="_blank" rel="noopener">${esc(a.headline)}</a></li>`).join("")}</ul>`;
-  } catch { more = `<p class="muted">More details are on ESPN.</p>`; }
+  if (d.videos?.length) more += `<h4>▶ Highlights</h4><div class="vids">${d.videos.map((v) => `<a href="${esc(safeUrl(v.href))}" target="_blank" rel="noopener">${v.thumb ? `<img src="${esc(safeUrl(v.thumb))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>` : ""}<span>${esc(v.title || "Video")}</span></a>`).join("")}</div>`;
+  if (d.plays?.length) more += `<h4>Scoring</h4><ul class="plays">${d.plays.map((p) => `<li><span class="meta">Q${esc(p.period)} ${esc(p.clock)} · ${esc(p.team)}</span> ${esc(p.text)} <b>${esc(p.away)}–${esc(p.home)}</b></li>`).join("")}</ul>`;
+  if (d.leaders?.length) more += `<h4>Leaders</h4><div class="leaders">${d.leaders.map((t) => `<div><b>${esc(t.team)}</b> ${t.items.map((c) => `${esc(c.cat)}: ${esc(c.name)} ${esc(c.value)}`).join(" · ")}</div>`).join("")}</div>`;
+  if (d.news?.length) more += `<h4>Stories</h4><ul class="plays">${d.news.map((a) => `<li><a href="${esc(safeUrl(a.href))}" target="_blank" rel="noopener">${esc(a.title)}</a></li>`).join("")}</ul>`;
+  if (!more) more = `<p class="muted">${g.state === "pre" ? "Highlights and scoring appear once the game starts." : "More details are on ESPN."}</p>`;
   box.innerHTML = `${g.headline ? `<p class="hl">${esc(g.headline)}</p>` : ""}${facts ? `<p class="meta">${facts}</p>` : ""}${more}<div class="music-links">${links}</div>`;
 }
 document.addEventListener("click", (e) => {
