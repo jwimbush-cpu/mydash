@@ -42,6 +42,7 @@ function attr(xml, tagName, attrName, where = "") {
   }
   return "";
 }
+const goodImage = (u) => /^https:\/\//i.test(u || "") && !/pixel|tracking|spacer|1x1|feedburner|gravatar|\/blank\.|doubleclick/i.test(u);
 export function parseFeed(xml, source) {
   const blocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
   return blocks.map((b) => {
@@ -53,13 +54,13 @@ export function parseFeed(xml, source) {
     const date = Date.parse(dateStr) || null;
     const summary = stripTags(tag(b, "description") || tag(b, "summary") || tag(b, "content")).slice(0, 280);
     const rawContent = decode(tag(b, "content:encoded") || tag(b, "description") || tag(b, "content"));
-    let image =
-      attr(b, "media:thumbnail", "url") ||
-      attr(b, "media:content", "url") ||
-      attr(b, "enclosure", "url", `type=["']image`) ||
-      (rawContent.match(/<img[^>]+src=["']([^"']+)["']/i) || [])[1] ||
-      "";
-    if (!/^https:/i.test(image)) image = "";
+    // Take the first real picture: skip tracking pixels and spacers some feeds put first.
+    const image = [
+      attr(b, "media:thumbnail", "url"),
+      attr(b, "media:content", "url"),
+      attr(b, "enclosure", "url", `type=["']image`),
+      ...[...rawContent.matchAll(/<img[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]),
+    ].find(goodImage)?.replace(/(ichef\.bbci\.co\.uk\/ace\/standard\/)\d+/, "$1976") || ""; // BBC sends 240px; ask for a sharper size
     return { title, link, source, date: date ? new Date(date).toISOString() : null, summary, image };
   }).filter((i) => i.title && /^https?:/i.test(i.link));
 }
@@ -107,6 +108,31 @@ async function buildSection(key, sec) {
   if (lead > 0) picked.unshift(...picked.splice(lead, 1));
   feedCounts.push(`${key}: ${counts.join(" ")}`);
   return { title: sec.title, items: picked };
+}
+
+// Many feeds (TechCrunch, CNBC, CBS, Al Jazeera, DW...) send no picture. For the stories
+// actually shown, read the article page's own preview image (og:image), a few at a time.
+async function addPageImages(items) {
+  const todo = items.filter((i) => !i.image);
+  let found = 0;
+  const work = async () => {
+    for (let i; (i = todo.shift()); ) {
+      try {
+        const res = await fetch(i.link, { headers: { "user-agent": UA, accept: "text/html" }, signal: AbortSignal.timeout(8000), redirect: "follow" });
+        if (!res.ok) continue;
+        const html = (await res.text()).slice(0, 400000);
+        const m = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image(?::src)?)["'][^>]*>/gi) || [];
+        for (const t of m) {
+          const c = t.match(/content=["']([^"']+)["']/i);
+          let u = c ? decode(c[1]) : "";
+          if (u.startsWith("//")) u = "https:" + u;
+          if (goodImage(u)) { i.image = u; found++; break; }
+        }
+      } catch { /* no picture is fine */ }
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, work));
+  return found;
 }
 
 // ---------- Stock quotes ----------
@@ -271,6 +297,7 @@ const stocks = (await Promise.all(config.stocks.map(async (entry) => {
 }))).filter(Boolean);
 const btc = await quote("BTC-USD");
 const [sports, quoteOfDay] = await Promise.all([buildSports(), buildQuote()]);
+const pageImages = await addPageImages(sectionEntries.flatMap(([, s]) => s.items));
 if (sectionEntries.find(([k]) => k === "music")) await addPreviews(sectionEntries.find(([k]) => k === "music")[1].items);
 
 const out = {
@@ -286,6 +313,6 @@ await mkdir(outDir, { recursive: true });
 await writeFile(path.join(outDir, "feed.json"), JSON.stringify(out));
 console.log(`Wrote ${path.join(outDir, "feed.json")}: ${stocks.length} quotes, ` +
   sectionEntries.map(([k, s]) => `${k}=${s.items.length}`).join(" ") +
-  ` sports=${sports.length} quote=${quoteOfDay ? "yes" : "no"} previews=${(out.sections.music?.items || []).filter((i) => i.preview).length}`);
+  ` pageImages=${pageImages} sports=${sports.length} quote=${quoteOfDay ? "yes" : "no"} previews=${(out.sections.music?.items || []).filter((i) => i.preview).length}`);
 console.log("Fresh items per source:\n  " + feedCounts.join("\n  "));
 if (errors.length) console.log("Problems:\n  " + errors.join("\n  "));
