@@ -126,7 +126,7 @@ async function imageWorks(u) {
 async function addPageImages(items) {
   // Some outlets' feed pictures can't be shown on other sites; check each one and drop those.
   await Promise.all(items.filter((i) => i.image).map(async (i) => { if (!(await imageWorks(i.image))) { imageLog.push(`blocked ${i.source}: ${i.image.slice(0, 80)}`); i.image = ""; } }));
-  const todo = items.filter((i) => !i.image);
+  const todo = items.filter((i) => !i.image && !/^https:\/\/news\.google\.com\//.test(i.link)); // Google News links are redirect pages with Google's own picture
   let found = 0;
   const work = async () => {
     for (let i; (i = todo.shift()); ) {
@@ -263,34 +263,85 @@ async function addGameDetails(games) {
 // ---------- Local news for the public default places (Google News search) ----------
 // Places a person adds in Settings stay on their device; the app looks those up itself.
 const STATE_NAMES = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming" };
+// Bing News first: its links lead to the outlet's own page (so the story's picture can be read)
+// and it sends a thumbnail. Google News is the fallback; its links are Google redirect pages.
+function parseBing(xml) {
+  return (xml.match(/<item\b[\s\S]*?<\/item>/gi) || []).map((b) => {
+    let link = stripTags(tag(b, "link"));
+    const real = link.match(/[?&]url=([^&]+)/);
+    if (real) link = decodeURIComponent(real[1]);
+    let thumb = stripTags(tag(b, "News:Image")).replace(/^http:/, "https:");
+    if (thumb) thumb += (thumb.includes("?") ? "&" : "?") + "w=800&h=450&c=7"; // a sharper crop than the default
+    const date = Date.parse(stripTags(tag(b, "pubDate")));
+    return { title: stripTags(tag(b, "title")), link, source: stripTags(tag(b, "News:Source")) || (link.split("/")[2] || "").replace(/^www\./, ""),
+      date: date ? new Date(date).toISOString() : null, summary: stripTags(tag(b, "description")).slice(0, 280), image: "", thumb };
+  });
+}
+function parseGoogleNews(xml) {
+  return (xml.match(/<item\b[\s\S]*?<\/item>/gi) || []).map((b) => {
+    const source = stripTags(tag(b, "source")) || "Google News";
+    let title = stripTags(tag(b, "title"));
+    if (title.endsWith(" - " + source)) title = title.slice(0, -(source.length + 3));
+    const date = Date.parse(stripTags(tag(b, "pubDate")));
+    return { title, link: stripTags(tag(b, "link")), source, date: date ? new Date(date).toISOString() : null, image: "" };
+  });
+}
 async function buildLocal() {
   const out = {};
   await Promise.all((config.localNews?.places || []).map(async (entry) => {
     const place = entry.name || entry;
     const [city, st] = place.split(",").map((x) => x.trim());
     const stName = STATE_NAMES[(st || "").toUpperCase()] || st || "";
-    const q = `${entry.query || `"${city}, ${st}" OR "${city}, ${stName}"`} when:3d`;
+    const q = entry.query || `"${city}, ${st}" OR "${city}, ${stName}"`;
+    let items = [], from = "";
     try {
-      const xml = await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en`);
-      const seen = new Set();
-      out[place] = (xml.match(/<item\b[\s\S]*?<\/item>/gi) || []).map((b) => {
-        const source = stripTags(tag(b, "source")) || "Google News";
-        let title = stripTags(tag(b, "title"));
-        if (title.endsWith(" - " + source)) title = title.slice(0, -(source.length + 3));
-        const date = Date.parse(stripTags(tag(b, "pubDate")));
-        return { title, link: stripTags(tag(b, "link")), source, date: date ? new Date(date).toISOString() : null };
-      }).filter((i) => {
-        const k = i.title.toLowerCase().slice(0, 60);
-        // Skip obituaries, home listings and school sports video pages; they crowd out the news.
-        if (!i.title || !/^https:/.test(i.link) || seen.has(k) || /obituar|^legacy|maxpreps|nfhs network|realtor\.com|zillow|redfin|homes\.com/i.test(`${i.title} ${i.source}`)) return false;
-        seen.add(k); return true;
-      }).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
-      // A variety of outlets: at most 4 stories from any one of them.
-      const per = {};
-      out[place] = out[place].filter((i) => (per[i.source] = (per[i.source] || 0) + 1) <= 4).slice(0, 30);
-    } catch (e) { errors.push(`local ${place}: ${e.message}`); }
+      items = parseBing(await get(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&qft=interval%3d%227%22&form=PTFTNR&format=rss&setlang=en-US&cc=US`));
+      from = "bing";
+    } catch (e) { errors.push(`local ${place} (Bing): ${e.message}`); }
+    try { items = items.concat(parseGoogleNews(await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q + " when:3d")}&hl=en-US&gl=US&ceid=US:en`))); from += "+google"; }
+    catch (e) { errors.push(`local ${place} (Google News): ${e.message}`); }
+    // Only stories that name the place (Bing is looser with the search words than Google).
+    const must = new RegExp(entry.match || city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    items = items.filter((i) => must.test(`${i.title} ${i.summary || ""}`));
+    const seen = new Set();
+    const maxAge = 4 * 864e5;
+    items = items.filter((i) => {
+      const k = i.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60);
+      // Skip obituaries, home listings and school sports video pages; they crowd out the news.
+      if (!i.title || !/^https:/.test(i.link) || seen.has(k) || (i.date && Date.now() - Date.parse(i.date) > maxAge)
+        || /obituar|^legacy|maxpreps|nfhs network|realtor\.com|zillow|redfin|homes\.com/i.test(`${i.title} ${i.source} ${i.link}`)) return false;
+      seen.add(k); return true;
+    }).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+    // The area's own outlets (their feeds come with pictures) first, then up to 8 more found by search.
+    const outlets = entry.feeds?.length ? (await buildSection(`local ${place}`, { title: place, feeds: entry.feeds, maxAgeDays: 3 })).items : [];
+    const have = new Set(outlets.map((i) => i.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60)));
+    const per = {};
+    for (const i of outlets) per[i.source] = (per[i.source] || 0) + 1;
+    const extra = items.filter((i) => !have.has(i.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60)) && (per[i.source] = (per[i.source] || 0) + 1) <= 4).slice(0, 8);
+    out[place] = [...outlets, ...extra].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).slice(0, 26);
+    feedCounts.push(`local ${place}: ${out[place].length} from ${from}`);
   }));
   return out;
+}
+
+// ---------- Picture check ----------
+// Every news list should mostly have pictures. If a section falls below the bar, the run says so
+// in the feed's errors and as a warning on the GitHub run, so a broken source is noticed.
+function checkPictures(lists) {
+  const bar = config.minPictureShare ?? 0.6;
+  const report = [];
+  for (const [name, items] of lists) {
+    if (!items?.length) continue;
+    const share = items.filter((i) => i.image).length / items.length;
+    report.push(`${name} ${Math.round(share * 100)}%`);
+    if (share < bar) {
+      const msg = `pictures: ${name} has pictures on ${Math.round(share * 100)}% of ${items.length} stories (want ${Math.round(bar * 100)}%+). Missing from: ${[...new Set(items.filter((i) => !i.image).map((i) => i.source))].slice(0, 6).join(", ")}`;
+      errors.push(msg);
+      console.log(`::warning title=News pictures::${msg}`);
+    }
+  }
+  console.log("Picture coverage: " + report.join(", "));
+  return report;
 }
 
 // ---------- Quote of the day ----------
@@ -384,7 +435,13 @@ const futures = (await Promise.all((config.futures || []).map(async (e) => {
 }))).filter(Boolean);
 const [sports, quoteOfDay, local] = await Promise.all([buildSports(), buildQuote(), buildLocal()]);
 await addGameDetails(sports);
-const pageImages = await addPageImages(sectionEntries.flatMap(([, s]) => s.items));
+const localItems = Object.values(local).flat();
+const pageImages = await addPageImages([...sectionEntries.flatMap(([, s]) => s.items), ...localItems]);
+// Local stories still without a picture get Bing's thumbnail of the story.
+for (const i of localItems) { if (!i.image && i.thumb && (await imageWorks(i.thumb))) i.image = i.thumb; delete i.thumb; }
+// Lead each place's list with its newest story that has a picture.
+for (const list of Object.values(local)) { const k = list.findIndex((i) => i.image); if (k > 0) list.unshift(...list.splice(k, 1)); }
+const pictureCoverage = checkPictures([...sectionEntries.map(([k, s]) => [k, s.items]), ...Object.entries(local).map(([k, v]) => ["local " + k, v])]);
 if (sectionEntries.find(([k]) => k === "music")) await addPreviews(sectionEntries.find(([k]) => k === "music")[1].items);
 
 const out = {
@@ -395,6 +452,7 @@ const out = {
   sections: Object.fromEntries(sectionEntries),
   sports,
   local,
+  pictureCoverage,
   quote: quoteOfDay,
   errors,
 };

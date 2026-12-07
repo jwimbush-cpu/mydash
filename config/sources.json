@@ -20,10 +20,22 @@
       "label": "QQQ"
     }
   ],
+  "_minPictureShare": "Each news list should have pictures on at least this share of stories; below it, the update run shows a warning.",
+  "minPictureShare": 0.6,
   "_localNews": "Local news built on the server for these public default places only. Places added in the app's Settings stay on the device, and the app looks those up itself.",
   "localNews": { "places": [
-    { "name": "Arlington, VA", "query": "\"Arlington, VA\" OR \"Arlington County\" OR \"Arlington, Virginia\" OR ARLnow" },
-    { "name": "Tampa, FL", "query": "\"Tampa, FL\" OR \"Tampa, Florida\" OR \"Hillsborough County, Florida\" OR \"Hillsborough County, FL\" OR \"City of Tampa\" OR \"Tampa City Council\" -Buccaneers -Bucs -Lightning -Rays" }
+    { "name": "Arlington, VA", "match": "Arlington|ARLnow", "query": "\"Arlington, VA\" OR \"Arlington County\" OR \"Arlington, Virginia\" OR ARLnow",
+      "feeds": [
+        { "name": "ARLnow", "url": "https://www.arlnow.com/feed/" },
+        { "name": "NBC4 Washington", "url": "https://www.nbcwashington.com/news/local/feed/", "filter": "Arlington" }
+      ] },
+    { "name": "Tampa, FL", "match": "Tampa|Hillsborough",
+      "feeds": [
+        { "name": "Bay News 9", "url": "https://www.baynews9.com/services/contentfeed.fl%7Ctampa%7Cnews.landing.rss" },
+        { "name": "ABC Action News", "url": "https://www.abcactionnews.com/news/local-news.rss" },
+        { "name": "FOX 13 Tampa Bay", "url": "https://www.fox13news.com/rss/category/news" },
+        { "name": "St. Pete Catalyst", "url": "https://stpetecatalyst.com/feed/" }
+      ], "query": "\"Tampa, FL\" OR \"Tampa, Florida\" OR \"Hillsborough County, Florida\" OR \"Hillsborough County, FL\" OR \"City of Tampa\" OR \"Tampa City Council\" -Buccaneers -Bucs -Lightning -Rays" }
   ] },
   "_futures": "Shown on the Markets tab when the U.S. stock market is closed.",
   "futures": [
