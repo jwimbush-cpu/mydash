@@ -137,7 +137,7 @@ function renderCalendar(g, m) {
   const fmtT = (e) => e.allDay ? "All day" : new Date(e.start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const today = dayStart().getTime();
   const group = (offset) => calEvents.filter((e) => dayStart(new Date(e.allDay ? e.start + "T00:00" : e.start)).getTime() === today + offset * 864e5);
-  const evHtml = (list) => list.length ? list.map((e) => `<li><span class="t">${fmtT(e)}</span><div><a href="${esc(e.link || "#")}" target="_blank" rel="noopener">${esc(e.title)}</a>${e.where ? `<div class="meta">${esc(e.where)}</div>` : ""}</div></li>`).join("") : `<li class="muted">Nothing scheduled.</li>`;
+  const evHtml = (list) => list.length ? list.map((e) => `<li><span class="t">${fmtT(e)}</span><div><a href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener">${esc(e.title)}</a>${e.where ? `<div class="meta">${esc(e.where)}</div>` : ""}</div></li>`).join("") : `<li class="muted">Nothing scheduled.</li>`;
   const any = g.connected || m.connected;
   $("#calBody").innerHTML = !any ? `<p class="muted">Connect Google or Outlook to see today's events and to-dos. You sign in on this device, and nothing goes to the app's public code. First-time setup steps are in the guide linked below.</p>` : `
     <h3 class="sub">Today</h3><ul class="events">${evHtml(group(0))}</ul>

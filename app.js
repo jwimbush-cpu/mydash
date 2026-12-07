@@ -35,6 +35,8 @@ function saveSettings() { localStorage.setItem(STORE_KEY, JSON.stringify(setting
 // ---------- Helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Links and media from outside data (news feeds, calendars) must be plain https URLs, never javascript: or data:.
+const safeUrl = (u) => (/^https:\/\/[^\s"'<>]+$/i.test(String(u || "")) ? String(u) : "#");
 const fmtMoney = (n, d = 2) => n == null || isNaN(n) ? "–" : n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtTime = (d) => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 function ago(d) {
@@ -288,8 +290,8 @@ function renderNews() {
     const ol = $("ol", el);
     if (!sec?.items?.length) { ol.innerHTML = `<li class="muted">No headlines yet.</li>`; return; }
     ol.innerHTML = sec.items.map((i) => `<li>
-      ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}
-      <div><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
+      ${i.image ? `<img src="${esc(safeUrl(i.image))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>` : ""}
+      <div><a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener">${esc(i.title)}</a>
       <div class="meta">${esc(i.source)}${i.date ? " · " + ago(i.date) : ""}</div>${key === "music" ? musicLinks(i) : ""}</div></li>`).join("");
   });
 }
@@ -298,9 +300,9 @@ function renderNews() {
 function musicLinks(i) {
   const q = encodeURIComponent(i.artist && i.track ? `${i.artist} ${i.track}` : i.title.replace(/["“”]/g, ""));
   return `<div class="music-links">
-    ${i.preview ? `<button class="btn small play" data-src="${esc(i.preview)}" aria-label="Play preview of ${esc(i.track)}">▶ Preview</button>` : ""}
+    ${i.preview ? `<button class="btn small play" data-src="${esc(safeUrl(i.preview))}" aria-label="Play preview of ${esc(i.track)}">▶ Preview</button>` : ""}
     <a class="chip" href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a>
-    <a class="chip" href="${esc(i.apple || `https://music.apple.com/us/search?term=${q}`)}" target="_blank" rel="noopener">Apple Music</a>
+    <a class="chip" href="${esc(i.apple ? safeUrl(i.apple) : `https://music.apple.com/us/search?term=${q}`)}" target="_blank" rel="noopener">Apple Music</a>
   </div>`;
 }
 let previewAudio = null;
@@ -532,7 +534,7 @@ function drawGames(games, picks) {
     return `<li class="game ${g.state}">
       <div class="lg">${esc(g.league)}<span class="${g.state === "in" ? "live" : ""}">${esc(g.state === "in" ? "LIVE · " + g.detail : when)}</span></div>
       ${teams.map((t) => `<div class="team${t.winner ? " won" : ""}${myTeam(t, picks) ? " mine" : ""}">
-        ${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<span>${esc(t.name || t.abbr)}</span>
+        ${t.logo ? `<img src="${esc(safeUrl(t.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<span>${esc(t.name || t.abbr)}</span>
         <b>${g.state === "pre" ? "" : esc(t.score ?? "")}</b></div>`).join("")}
     </li>`;
   }).join("")}</ul>`;
@@ -586,7 +588,7 @@ function renderBrief() {
   const game = picks.length && (feed?.sports || []).find((g) => g.teams.some((t) => myTeam(t, picks)) && g.state !== "post");
   if (game) items.push(`🏟️ ${esc(game.name)}: ${esc(game.state === "in" ? "live now, " + game.detail : new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))}`);
   const top = feed?.sections?.us?.items?.[0] || feed?.sections?.world?.items?.[0];
-  if (top) items.push(`📰 <a href="${esc(top.link)}" target="_blank" rel="noopener">${esc(top.title)}</a>`);
+  if (top) items.push(`📰 <a href="${esc(safeUrl(top.link))}" target="_blank" rel="noopener">${esc(top.title)}</a>`);
   $("#briefList").innerHTML = items.map((x) => `<li>${x}</li>`).join("") || `<li class="muted">Loading…</li>`;
   const q = feed?.quote;
   const bq = $("#quote");
@@ -816,3 +818,6 @@ syncAlertPrefs();
 renderHomes();
 initMap();
 refreshAll();
+
+// Hide news pictures that fail to load (no inline handlers, so the page can run under a strict content security policy).
+document.addEventListener("error", (e) => { if (e.target.matches?.("img[data-hide-broken]")) e.target.remove(); }, true);
