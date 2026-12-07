@@ -20,6 +20,8 @@
       "label": "QQQ"
     }
   ],
+  "_minPictureShare": "Each news list should have pictures on at least this share of stories; below it, the update run shows a warning.",
+  "minPictureShare": 0.6,
   "_localNews": "Local news built on the server for these public default places only. Places added in the app's Settings stay on the device, and the app looks those up itself.",
   "localNews": { "places": [
     { "name": "Arlington, VA", "query": "\"Arlington, VA\" OR \"Arlington County\" OR \"Arlington, Virginia\" OR ARLnow" },
