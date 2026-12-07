@@ -8,6 +8,7 @@ const outDir = process.argv[2] || "data";
 const config = JSON.parse(await readFile(new URL("../config/sources.json", import.meta.url), "utf8"));
 const UA = "Mozilla/5.0 (compatible; mydash-feed-builder/1.0; personal dashboard)";
 const errors = [];
+const feedCounts = [];
 
 async function get(url, { timeout = 15000 } = {}) {
   const res = await fetch(url, {
@@ -64,24 +65,48 @@ export function parseFeed(xml, source) {
 }
 
 // ---------- News sections ----------
+// ESPN's news API (JSON) has fresher NFL stories than its old RSS feed.
+function parseEspnNews(text, source) {
+  return (JSON.parse(text).articles || []).map((a) => ({
+    title: a.headline || "", link: a.links?.web?.href || "", source,
+    date: a.published || null, summary: (a.description || "").slice(0, 280),
+    image: (a.images || []).map((im) => im.url).find((u) => /^https:/i.test(u || "")) || "",
+  })).filter((i) => i.title && /^https:/i.test(i.link));
+}
+
+// Headlines are mixed across sources: newest first from each, taken in turn, so no one outlet fills the page.
 async function buildSection(key, sec) {
   const filter = sec.filter ? new RegExp(sec.filter, "i") : null;
-  const results = await Promise.allSettled(sec.feeds.map(async (f) => parseFeed(await get(f.url), f.name)));
-  let items = [];
-  results.forEach((r, i) => {
-    if (r.status === "fulfilled") items.push(...r.value);
-    else errors.push(`${key}: ${sec.feeds[i].name} (${r.reason?.message || r.reason})`);
-  });
-  if (filter) items = items.filter((i) => filter.test(`${i.title} ${i.summary}`));
+  const maxAge = (sec.maxAgeDays || 3) * 864e5;
+  const results = await Promise.allSettled(sec.feeds.map(async (f) => f.type === "espn" ? parseEspnNews(await get(f.url), f.name) : parseFeed(await get(f.url), f.name)));
   const seen = new Set();
-  items = items.filter((i) => {
-    const k = i.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60);
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
+  const perSource = [];
+  const counts = [];
+  results.forEach((r, i) => {
+    if (r.status !== "fulfilled") { errors.push(`${key}: ${sec.feeds[i].name} (${r.reason?.message || r.reason})`); return; }
+    let items = r.value.filter((it) => !it.date || Date.now() - Date.parse(it.date) < maxAge);
+    if (filter) items = items.filter((it) => filter.test(`${it.title} ${it.summary}`));
+    items.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+    items = items.filter((it) => {
+      const k = it.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    counts.push(`${sec.feeds[i].name}=${items.length}`);
+    if (items.length) perSource.push(items);
   });
-  items.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
-  return { title: sec.title, items: items.slice(0, config.itemsPerSection || 12) };
+  const want = config.itemsPerSection || 18;
+  const picked = [];
+  for (let round = 0; picked.length < want && perSource.some((l) => l.length > round); round++) {
+    for (const list of perSource) if (list[round] && picked.length < want) picked.push(list[round]);
+  }
+  // Lead with the newest story that has a picture, then newest first.
+  picked.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+  const lead = picked.findIndex((it) => it.image);
+  if (lead > 0) picked.unshift(...picked.splice(lead, 1));
+  feedCounts.push(`${key}: ${counts.join(" ")}`);
+  return { title: sec.title, items: picked };
 }
 
 // ---------- Stock quotes ----------
@@ -262,4 +287,5 @@ await writeFile(path.join(outDir, "feed.json"), JSON.stringify(out));
 console.log(`Wrote ${path.join(outDir, "feed.json")}: ${stocks.length} quotes, ` +
   sectionEntries.map(([k, s]) => `${k}=${s.items.length}`).join(" ") +
   ` sports=${sports.length} quote=${quoteOfDay ? "yes" : "no"} previews=${(out.sections.music?.items || []).filter((i) => i.preview).length}`);
+console.log("Fresh items per source:\n  " + feedCounts.join("\n  "));
 if (errors.length) console.log("Problems:\n  " + errors.join("\n  "));
