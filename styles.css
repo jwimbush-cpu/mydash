@@ -493,3 +493,15 @@ body[data-page="news-local"] #bg .fx2 { display: block; left: 62vw; top: 30vh; w
   background: radial-gradient(circle, rgb(45 212 191 / .45), transparent 65%); animation: pulse 4s ease-in-out infinite; }
 body[data-page="news-local"] #bg .fx3 { display: block; left: 62vw; top: 30vh; width: 26px; height: 26px; margin: -26px 0 0 -13px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
   background: #f43f5e; box-shadow: 0 0 24px rgb(244 63 94 / .7); }
+
+/* Weather places: tap to switch, × to remove, + to add */
+.wx-places { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: -.2rem 0 .7rem; }
+.wx-places .chip.place { display: inline-flex; align-items: center; padding: 0; overflow: hidden; }
+.wx-places .chip.place button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: .28rem .7rem; }
+.wx-places .chip.place .x { padding: .28rem .55rem .28rem .1rem; opacity: .6; }
+.wx-places .chip.place .x:hover { opacity: 1; }
+.wx-places .chip.place.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.wx-places [data-wx-add] { cursor: pointer; }
+.wx-places .wx-add { flex-basis: 100%; }
+.wx-places .wx-add input { width: min(100%, 360px); }
+.wx-places .results button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: .3rem 0; text-align: left; }

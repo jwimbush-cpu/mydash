@@ -7,6 +7,11 @@ const DEFAULTS = {
   tempUnit: "fahrenheit",
   windUnit: "mph",
   homeMax: 450000,
+  // Places you can switch between on the Weather card (kept on this device).
+  wxPlaces: [
+    { name: "Arlington, VA", lat: 38.8816, lon: -77.091, city: "Arlington", state: "VA", country: "US" },
+    { name: "Tampa, FL", lat: 27.9506, lon: -82.4572, city: "Tampa", state: "FL", country: "US" },
+  ],
   homeArea: "Tampa, FL", // home search area, separate from the weather location
   redfinUrl: "", // optional saved-search link pasted by the user; stays on this device
   // Commute addresses are typed in Settings and kept on this device only (the code is public).
@@ -1185,6 +1190,69 @@ function openSettings() {
   $("#finnhubKey").value = settings.finnhubKey;
   $("#settings").showModal();
 }
+// ---------- Weather places: tap to switch, add or remove (saved on this device) ----------
+const samePlace = (a, b) => a && b && Math.abs(a.lat - b.lat) < 0.01 && Math.abs(a.lon - b.lon) < 0.01;
+function wxPlaceList() {
+  const list = Array.isArray(settings.wxPlaces) ? settings.wxPlaces.slice() : [];
+  if (!list.some((x) => samePlace(x, settings.place))) list.unshift(settings.place);
+  return list.slice(0, 8);
+}
+function renderWxPlaces() {
+  const box = $("#wxPlaces");
+  if (!box) return;
+  const list = wxPlaceList();
+  box.innerHTML = list.map((x, i) => {
+    const on = samePlace(x, settings.place);
+    return `<span class="chip place${on ? " on" : ""}"><button type="button" data-wx-place="${i}" aria-pressed="${on}">📍 ${esc(x.name)}</button>${on || list.length < 2 ? "" : `<button type="button" class="x" data-wx-remove="${i}" aria-label="Remove ${esc(x.name)}">×</button>`}</span>`;
+  }).join("") + `<button type="button" class="chip" data-wx-add>＋ Add place</button>
+    <div class="wx-add" hidden><input type="search" placeholder="Search a city, e.g. Raleigh, NC" autocomplete="off" aria-label="Search a city"><ul class="results"></ul></div>`;
+}
+function applyPlace(place) {
+  settings.place = place;
+  if (!settings.wxPlaces.some((x) => samePlace(x, place))) settings.wxPlaces.push(place);
+  saveSettings();
+  renderWxPlaces();
+  loadWeather().then(renderBrief);
+  initMap(); loadRadar();
+  if (!$("#windMap").hidden) switchMap("wind");
+  if (document.body.dataset.page === "gas") loadStations();
+}
+let wxSearchTimer = null;
+document.addEventListener("click", (e) => {
+  const pick = e.target.closest("[data-wx-place]");
+  if (pick) { const x = wxPlaceList()[pick.dataset.wxPlace]; if (x && !samePlace(x, settings.place)) applyPlace(x); return; }
+  const rm = e.target.closest("[data-wx-remove]");
+  if (rm) {
+    const x = wxPlaceList()[rm.dataset.wxRemove];
+    settings.wxPlaces = settings.wxPlaces.filter((y) => !samePlace(y, x));
+    saveSettings(); renderWxPlaces(); return;
+  }
+  if (e.target.closest("[data-wx-add]")) {
+    const add = $("#wxPlaces .wx-add");
+    add.hidden = !add.hidden;
+    if (!add.hidden) $("input", add).focus();
+    return;
+  }
+  const res = e.target.closest("#wxPlaces .results [data-geo]");
+  if (res) applyPlace(JSON.parse(res.dataset.geo));
+});
+document.addEventListener("input", (e) => {
+  if (!e.target.matches("#wxPlaces .wx-add input")) return;
+  clearTimeout(wxSearchTimer);
+  const q = e.target.value, ul = e.target.nextElementSibling;
+  wxSearchTimer = setTimeout(async () => {
+    if (q.trim().length < 2) { ul.innerHTML = ""; return; }
+    const [term, ...rest] = q.split(",").map((x) => x.trim());
+    const hint = rest.join(" ").toLowerCase();
+    try {
+      const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(term)}&count=8&language=en&format=json`);
+      let found = (d.results || []).map((r) => ({ r, p: placeFromGeo(r) }));
+      if (hint) found.sort((a, b) => Number(matches(b, hint)) - Number(matches(a, hint)));
+      ul.innerHTML = found.map(({ r, p }) => `<li><button type="button" data-geo="${esc(JSON.stringify(p))}">${esc(p.name)} <span class="muted">${esc(r.country_code === "US" ? r.admin2 || "" : r.country || "")}</span></button></li>`).join("") || `<li class="muted">No matches.</li>`;
+    } catch (err) { ul.innerHTML = `<li class="error">Search failed (${esc(err.message)}).</li>`; }
+  }, 300);
+});
+
 function placeFromGeo(r) {
   const state = r.country_code === "US" ? STATES[r.admin1] || "" : "";
   const name = state ? `${r.name}, ${state}` : [r.name, r.admin1, r.country].filter(Boolean).join(", ");
@@ -1226,7 +1294,10 @@ function useGps() {
 function onSettingsClose() {
   if ($("#settings").returnValue !== "save") return;
   const placeChanged = !!pendingPlace;
-  if (pendingPlace) settings.place = pendingPlace;
+  if (pendingPlace) {
+    settings.place = pendingPlace;
+    if (!settings.wxPlaces.some((x) => samePlace(x, pendingPlace))) settings.wxPlaces.push(pendingPlace);
+  }
   settings.tempUnit = $("#tempUnit").value;
   settings.windUnit = $("#windUnit").value;
   settings.homeMax = Number($("#homeMax").value) || DEFAULTS.homeMax;
@@ -1243,6 +1314,7 @@ function onSettingsClose() {
   }
   settings.finnhubKey = $("#finnhubKey").value.trim();
   saveSettings();
+  renderWxPlaces();
   loadWeather();
   if (placeChanged) { initMap(); loadRadar(); }
   if (!$("#windMap").hidden) switchMap("wind");
@@ -1351,8 +1423,10 @@ function initShell() {
   }
 }
 
+if (!Array.isArray(settings.wxPlaces)) settings.wxPlaces = DEFAULTS.wxPlaces.slice();
 initShell();
 initPages();
+renderWxPlaces();
 syncAlertPrefs();
 renderHomes();
 initMap();
