@@ -1,21 +1,25 @@
 :root {
-  --bg: #0b1120;
-  --card: #111a2e;
-  --card-2: #16213a;
-  --line: #24314f;
-  --text: #e5e9f2;
-  --muted: #94a3b8;
-  --accent: #38bdf8;
-  --up: #22c55e;
-  --down: #f87171;
-  --warn: #f59e0b;
-  --radius: 14px;
+  --radius: 18px;
+  --bg: #0b1120; --card: #111a2e; --card-2: #16213a; --line: #24314f;
+  --text: #e5e9f2; --muted: #94a3b8; --accent: #38bdf8; --up: #22c55e; --down: #f87171; --warn: #f59e0b;
+  --shadow: 0 1px 0 rgb(255 255 255 / .04) inset, 0 14px 36px rgb(0 0 0 / .32);
+  --skel-a: rgb(148 163 184 / .10); --skel-b: rgb(148 163 184 / .24);
+  --veil: transparent;
   color-scheme: dark;
 }
+/* Light look: chosen in Settings, or matching the device (theme.js sets data-theme before the page paints). */
+:root[data-theme="light"] {
+  --bg: #eef2f7; --card: #ffffff; --card-2: #f4f7fb; --line: #dfe5ee;
+  --text: #0f172a; --muted: #5b6b82; --accent: #0369a1; --up: #15803d; --down: #b91c1c; --warn: #b45309;
+  --shadow: 0 1px 2px rgb(15 23 42 / .06), 0 10px 28px rgb(15 23 42 / .09);
+  --skel-a: rgb(100 116 139 / .10); --skel-b: rgb(100 116 139 / .22);
+  --veil: rgb(238 242 247 / .80); /* softens each page's animated scene into a pale wash */
+  color-scheme: light;
+}
 @media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f1f5f9; --card: #ffffff; --card-2: #f8fafc; --line: #e2e8f0;
-    --text: #0f172a; --muted: #64748b; --accent: #0369a1; --up: #15803d; --down: #b91c1c;
+  :root:not([data-theme]) {
+    --bg: #eef2f7; --card: #ffffff; --card-2: #f4f7fb; --line: #dfe5ee;
+    --text: #0f172a; --muted: #5b6b82; --accent: #0369a1; --up: #15803d; --down: #b91c1c;
     color-scheme: light;
   }
 }
@@ -74,7 +78,7 @@ h2 { font-size: 1.02rem; font-weight: 650; }
 .card {
   background: color-mix(in srgb, var(--card) 76%, transparent); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 1rem; min-width: 0; backdrop-filter: blur(8px);
-  box-shadow: 0 10px 40px rgb(0 0 0 / .25);
+  box-shadow: var(--shadow);
 }
 /* One page at a time: only the section for the current tab is shown, full width. */
 .pages { grid-template-columns: 1fr; max-width: 1000px; }
@@ -329,7 +333,7 @@ dialog input, dialog select { font: inherit; color: var(--text); background: var
 /* Darken the street map in dark mode so it matches the app (radar colors stay true). */
 /* City names drawn above the radar: a soft halo keeps them readable over bright rain colors. */
 .map-labels { filter: drop-shadow(0 0 1.5px rgb(255 255 255 / .9)) contrast(1.15); }
-@media (prefers-color-scheme: dark) { .map-labels { filter: drop-shadow(0 0 1.5px rgb(0 0 0 / .9)) brightness(1.2); } }
+[data-theme="dark"] .map-labels { filter: drop-shadow(0 0 1.5px rgb(0 0 0 / .9)) brightness(1.2); }
 /* Crossfade between radar frames instead of blinking. */
 .radar-frame { transition: opacity .25s linear; }
 
@@ -506,3 +510,118 @@ body[data-page="news-local"] #bg .fx3 { display: block; left: 62vw; top: 30vh; w
 .wx-places .wx-add input { width: min(100%, 360px); }
 .wx-places .results button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: .3rem 0; text-align: left; }
 body:not([data-page="weather"]) #wxPlaces { display: none; } /* place buttons only on the Weather tab */
+
+/* ================= Modern look (bento Home, light/dark, skeletons, phone bottom bar) ================= */
+body { -webkit-font-smoothing: antialiased; }
+h2 { letter-spacing: -.01em; }
+.card { border-color: color-mix(in srgb, var(--line) 80%, transparent); }
+.btn { transition: border-color .15s, background .15s, transform .1s; }
+.btn:active { transform: scale(.97); }
+.icon-btn span[aria-hidden] { margin-right: .3rem; }
+
+/* Light look: a pale wash over each page's scene, and dark text where the scene used to be dark. */
+#bg::after { content: ""; position: absolute; inset: 0; background: var(--veil); pointer-events: none; }
+[data-theme="light"] body[data-page="home"] #bg { background: #eef2f7; }
+[data-theme="light"] .topbar { background: color-mix(in srgb, var(--bg) 80%, transparent); }
+[data-theme="light"] .news .card-head h2 { color: var(--text) !important; text-shadow: none !important; }
+[data-theme="light"] .news .card-head .stamp { color: var(--muted) !important; }
+[data-theme="light"] .src-filter .chip { background: var(--card); border-color: var(--line); color: var(--text); }
+[data-theme="light"] .src-filter .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Skeletons: shimmering placeholders instead of "Loading…" text. */
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.loading, .skel {
+  color: transparent !important; user-select: none;
+  background: linear-gradient(100deg, var(--skel-a) 30%, var(--skel-b) 50%, var(--skel-a) 70%) 0 0 / 300% 100% !important;
+  animation: shimmer 1.3s ease-in-out infinite; border-radius: 12px;
+}
+.loading { min-height: 5.5rem; border: 0 !important; }
+#wxBody.loading { min-height: 16rem; }
+#stockList.loading { min-height: 12rem; }
+#btcBox.loading { min-height: 4rem; margin-bottom: .6rem; }
+
+/* Home tiles */
+.pages > section.tiles { background: none; border: 0; padding: 0; box-shadow: none; }
+.tiles { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.tile {
+  display: flex; flex-direction: column; gap: .3rem; min-width: 0; min-height: 112px; padding: .95rem 1rem; text-decoration: none; color: var(--text);
+  background: color-mix(in srgb, var(--card) 80%, transparent); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: var(--radius); box-shadow: var(--shadow); backdrop-filter: blur(8px);
+  transition: transform .18s ease, border-color .18s ease;
+}
+.tile:hover, .tile:focus-visible { transform: translateY(-3px); border-color: var(--accent); outline: none; }
+.tile-k { font-size: .74rem; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.tile-v { font-size: 1.55rem; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-v.skel { display: block; height: 1.8rem; width: 75%; }
+.tile-s { margin-top: auto; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tile-s.up { color: var(--up); } .tile-s.down { color: var(--down); }
+#tileScore .tile-v { font-size: 1.1rem; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* Bento Home: big weather and markets, small tiles, then everything else. */
+body[data-page="home"] .pages { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brief" "tiles" "wx" "mkt"; }
+body[data-page="home"] #brief { grid-area: brief; }
+body[data-page="home"] #tiles { grid-area: tiles; }
+body[data-page="home"] #weather { grid-area: wx; }
+body[data-page="home"] #markets { grid-area: mkt; }
+body[data-page="home"] #gas { display: none; } /* the Gas tile covers it on Home */
+@media (min-width: 721px) {
+  body[data-page="home"] .pages { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "brief brief" "tiles tiles" "wx wx" "mkt mkt"; }
+}
+@media (min-width: 1100px) {
+  body[data-page="home"] .pages { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "brief brief wx wx" "tiles tiles wx wx" "mkt mkt wx wx" "cal spt wx wx"; grid-template-rows: auto auto auto 1fr; align-items: start; }
+  body[data-page="home"] :is(#weather, #calendar, #sports) { align-self: stretch; }
+  body[data-page="home"] #calendar { grid-area: cal; }
+  body[data-page="home"] #sports { grid-area: spt; }
+  body[data-page="home"] #markets #stockList:not(.loading) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.4rem; }
+}
+body[data-page="home"] #brief { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, var(--card)), color-mix(in srgb, var(--card) 80%, transparent)); }
+body[data-page="home"] #brief h2 { font-size: 1.4rem; }
+
+/* Smooth page changes: the header and tab bars stay put while the page crossfades and rises. */
+.topbar { view-transition-name: topbar; }
+#pageTabs { view-transition-name: pagetabs; }
+.bottom-bar { view-transition-name: bottombar; }
+main.pages { view-transition-name: pages; }
+.vt .pages > section { animation: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .3s; }
+::view-transition-old(pages) { animation: vt-out .15s ease-in both; }
+::view-transition-new(pages) { animation: vt-in .3s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(14px); } }
+
+/* Phone: bottom tab bar; the full page list opens from "More". */
+.bottom-bar { display: none; }
+@media (max-width: 720px) {
+  html { scroll-padding-top: 70px; }
+  body { padding-bottom: calc(4.8rem + env(safe-area-inset-bottom)); }
+  .icon-btn { padding: .4rem .65rem; }
+  .icon-btn .lbl { display: none; }
+  .icon-btn span[aria-hidden] { margin: 0; font-size: 1.05rem; }
+  .bottom-bar {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: .2rem; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001;
+    padding: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid var(--line);
+  }
+  .bottom-bar a, .bottom-bar button {
+    display: flex; flex-direction: column; align-items: center; gap: .15rem; padding: .35rem 0; border: 0; border-radius: 14px;
+    background: none; color: var(--muted); font: inherit; font-size: .68rem; font-weight: 550; text-decoration: none; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; transition: background .15s, color .15s;
+  }
+  .bottom-bar span { font-size: 1.3rem; line-height: 1; filter: grayscale(.7); opacity: .75; transition: filter .15s, opacity .15s, transform .15s; }
+  .bottom-bar .active { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .bottom-bar .active span { filter: none; opacity: 1; transform: translateY(-1px); }
+  /* The top row of tabs becomes the "More" sheet. */
+  #pageTabs {
+    position: fixed; top: auto; left: .6rem; right: .6rem; bottom: calc(4.6rem + env(safe-area-inset-bottom)); z-index: 1002;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; padding: 1rem; overflow: visible;
+    background: var(--card); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 24px 60px rgb(0 0 0 / .45);
+    opacity: 0; visibility: hidden; transform: translateY(14px) scale(.98); transform-origin: bottom right;
+    transition: opacity .18s ease, transform .2s ease, visibility 0s linear .2s;
+  }
+  body.more-open #pageTabs { opacity: 1; visibility: visible; transform: none; transition: opacity .18s ease, transform .2s ease; }
+  #pageTabs a { text-align: center; padding: .7rem .3rem; border-radius: 14px; font-size: .82rem; white-space: normal; background: var(--card-2); }
+  body.more-open::after { content: ""; position: fixed; inset: 0; z-index: 1000; background: rgb(0 0 0 / .35); }
+}
+@media (prefers-reduced-motion: reduce) { .loading, .skel { animation: none; } .tile, #pageTabs { transition: none; } }
+body[data-page="home"] .pages > section#tiles { display: grid; }
+@media (min-width: 721px) { .topbar { height: 64px; padding-block: 0; } .tabs { top: 64px; } }
