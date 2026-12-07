@@ -282,6 +282,27 @@ async function loadFeed() {
   renderNews();
   renderStocks();
 }
+// News: a compact list on Home; on its own tab, a lead story and picture cards with a source filter.
+const hue = (t) => [...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const initials = (t) => String(t).split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
+function newsSummary(i) {
+  let t = String(i.summary || "").replace(/\s+/g, " ").trim();
+  if (t.toLowerCase().startsWith(i.title.toLowerCase())) t = t.slice(i.title.length).trim();
+  t = t.replace(/(continue reading|read more|the post .* appeared first on .*)\.?…?$/i, "").trim();
+  return t.length > 220 ? t.slice(0, 217).replace(/\s+\S*$/, "") + "…" : t;
+}
+function newsItem(i, key, n) {
+  const pic = i.image || i.art;
+  const sum = newsSummary(i);
+  return `<li class="story${n === 0 ? " lead" : ""}" data-src="${esc(i.source)}">
+    <div class="pic" style="--h:${hue(i.source)}">${pic ? `<img src="${esc(safeUrl(pic))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>` : ""}<span>${esc(initials(i.source))}</span></div>
+    <div class="txt">
+      <div class="meta"><span class="src" style="--h:${hue(i.source)}">${esc(i.source)}</span>${i.date ? `<span>${ago(i.date)}</span>` : ""}</div>
+      <a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener">${esc(i.title)}</a>
+      ${sum ? `<p class="sum">${esc(sum)}</p>` : ""}
+      ${key === "music" ? musicLinks(i) : ""}
+    </div></li>`;
+}
 function renderNews() {
   document.querySelectorAll(".news").forEach((el) => {
     const key = el.dataset.section, sec = feed?.sections?.[key];
@@ -289,12 +310,26 @@ function renderNews() {
     $("h2", el).textContent = sec?.title || { markets: "Market news", tech: "Tech news", world: "World news", us: "U.S. news", music: "New R&B and Hip-Hop" }[key];
     const ol = $("ol", el);
     if (!sec?.items?.length) { ol.innerHTML = `<li class="muted">No headlines yet.</li>`; return; }
-    ol.innerHTML = sec.items.map((i) => `<li>
-      ${i.image ? `<img src="${esc(safeUrl(i.image))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>` : ""}
-      <div><a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener">${esc(i.title)}</a>
-      <div class="meta">${esc(i.source)}${i.date ? " · " + ago(i.date) : ""}</div>${key === "music" ? musicLinks(i) : ""}</div></li>`).join("");
+    ol.innerHTML = sec.items.map((i, n) => newsItem(i, key, n)).join("");
+    const sources = [...new Set(sec.items.map((i) => i.source))];
+    $(".src-filter", el).innerHTML = [`<button class="chip on" data-filter="">All</button>`, ...sources.map((s) => `<button class="chip" data-filter="${esc(s)}">${esc(s)}</button>`)].join("");
+    $(".stamp", el).textContent = `${sources.length} sources`;
   });
 }
+// Source filter chips on a news page.
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".src-filter [data-filter]");
+  if (!b) return;
+  const sec = b.closest(".news"), want = b.dataset.filter;
+  sec.querySelectorAll(".src-filter .chip").forEach((c) => c.classList.toggle("on", c === b));
+  let first = true;
+  sec.querySelectorAll("li.story").forEach((li) => {
+    const show = !want || li.dataset.src === want;
+    li.hidden = !show;
+    li.classList.toggle("lead", show && first);
+    if (show) first = false;
+  });
+});
 
 // Music: a 30-second preview (Apple) when the release was found, plus Spotify and Apple Music links.
 function musicLinks(i) {
