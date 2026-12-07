@@ -112,9 +112,9 @@ function renderWeather(d) {
       <summary><span class="dn">${name}</span>
         <span class="ic">${wxIcon(day ? day.code : dl.weather_code[i])}<small>${night ? wxIcon(night.code, 0) : ""}</small></span>
         <span class="wx-desc">${dayLine(d, t, day, night, dl.weather_code[i])}</span>
-        <span class="hl"><b>${Math.round(dl.temperature_2m_max[i])}${T}</b> <span class="rng">${Math.round(dl.temperature_2m_min[i])}${T}</span></span>
+        <span class="hl"><b>${hiLo(dl, i).hi}${T}</b> <span class="rng">${hiLo(dl, i).lo}${T}</span></span>
         <span class="pp">${dl.precipitation_probability_max[i] ?? 0}%</span></summary>
-      <div class="dn-panels">${["Day", "Night"].map((label, k) => dayPanel(label, k ? night : day, nwsPeriod(t, !k), T, W)).join("")}</div>
+      <div class="dn-panels">${["Day", "Night"].map((label, k) => dayPanel(label, k ? night : day, nwsPeriod(t, !k), T, W, k ? hiLo(dl, i).lo : hiLo(dl, i).hi)).join("")}</div>
     </details>`;
   }).join("");
   $("#wxBody").innerHTML = `
@@ -126,7 +126,7 @@ function renderWeather(d) {
         <div><b>Wind</b><span class="wind-arrow" style="transform:rotate(${c.wind_direction_10m + 180}deg)">↑</span> ${compass(c.wind_direction_10m)} ${Math.round(c.wind_speed_10m)} ${W}</div>
         <div><b>Gusts</b>${Math.round(c.wind_gusts_10m)} ${W}</div>
         <div><b>Humidity</b>${c.relative_humidity_2m}%</div>
-        <div><b>High / low</b>${Math.round(dl.temperature_2m_max[0])}${T} / ${Math.round(dl.temperature_2m_min[0])}${T}</div>
+        <div><b>High / low</b>${hiLo(dl, 0).hi}${T} / ${hiLo(dl, 0).lo}${T}</div>
         <div><b>Rain chance</b>${dl.precipitation_probability_max[0] ?? 0}%</div>
         <div><b>UV index</b>${Math.round(dl.uv_index_max[0] ?? 0)}</div>
         <div><b>Sun</b>${fmtTime(dl.sunrise[0])} – ${fmtTime(dl.sunset[0])}</div>
@@ -174,16 +174,22 @@ function wxPart(d, date, from, to) {
     wetText: spans.map(([a, b]) => `${wxText(h.weather_code[a]).toLowerCase()} ${hr(a)}–${new Date(new Date(h.time[b]).getTime() + 36e5).toLocaleTimeString([], { hour: "numeric" })}`).join(", "),
   };
 }
-function dayPanel(label, part, nws, T, W) {
+function dayPanel(label, part, nws, T, W, deg) { // deg: the same high or low the day's row shows
   if (!part && !nws) return "";
   const icon = part ? wxIcon(part.code, label === "Day") : "";
-  const deg = nws ? nws.temperature : label === "Day" ? part.hi : part.lo; // the forecaster's number when there is one
   const temp = `${label === "Day" ? "High" : "Low"} ${Math.round(deg)}${T}`;
   return `<div class="dn-panel ${label.toLowerCase()}">
     <div class="dn-head">${icon} <b>${nws ? esc(nws.name) : label}</b> <span>${temp}</span></div>
     ${nws ? `<p>${esc(nws.detailedForecast)}</p>` : part ? `<p>${esc(wxText(part.code))}.${part.wetText ? ` Expect ${esc(part.wetText)}.` : ""}</p>` : ""}
     ${part ? `<div class="dn-facts"><span>💧 ${part.pop}%</span><span>💨 ${part.wind}${part.gust > part.wind + 5 ? `, gusts ${part.gust}` : ""} ${W}</span>${nws && part.wetText ? `<span>🌧️ ${esc(part.wetText)}</span>` : ""}</div>` : ""}
   </div>`;
+}
+
+// A day's high and low. Where the National Weather Service has the day ("Tuesday") and the night after it
+// ("Tuesday Night"), use its numbers, so the row matches the Day and Night details. Otherwise use Open-Meteo.
+function hiLo(dl, i) {
+  const t = dl.time[i], day = nwsPeriod(t, true), night = nwsPeriod(t, false);
+  return { hi: Math.round(day ? day.temperature : dl.temperature_2m_max[i]), lo: Math.round(night ? night.temperature : dl.temperature_2m_min[i]) };
 }
 
 // National Weather Service day and night periods ("Monday", "Monday Night") with forecaster text. U.S. only.
@@ -202,6 +208,7 @@ async function loadNws() {
     lastNws = { key: pt + units, periods: f.properties.periods || [] };
   } catch { lastNws = { key: "", periods: [] }; } // the hourly-based summary still shows
   if (lastWeather) renderWeather(lastWeather);
+  if (typeof renderBrief === "function") renderBrief(); // the brief's high and low too
 }
 // Remember which day is open, so a refresh doesn't close it.
 document.addEventListener("toggle", (e) => {
@@ -229,12 +236,16 @@ function initMap() {
   const { lat, lon } = settings.place;
   if (!map) {
     map = L.map("radarMap", { zoomControl: true, attributionControl: true }).setView([lat, lon], 7);
-    // OpenStreetMap's standard tiles: free with attribution, no key. (CARTO's basemaps now need a key.)
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 12, className: "basemap",
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
-    L.circleMarker([lat, lon], { radius: 6, color: "#38bdf8", weight: 2, fillOpacity: 0.8 }).addTo(map);
+    // Esri's plain gray canvas (light or dark to match the device) with its city and road labels in a
+    // separate layer drawn ABOVE the radar, so names stay readable through the rain colors. No key needed.
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches ? "Dark" : "Light";
+    const esri = (name) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${dark}_Gray_${name}/MapServer/tile/{z}/{y}/{x}`;
+    const attribution = 'Map &copy; <a href="https://www.esri.com/">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors';
+    L.tileLayer(esri("Base"), { maxZoom: 12, attribution }).addTo(map);
+    map.createPane("labels");
+    Object.assign(map.getPane("labels").style, { zIndex: 650, pointerEvents: "none" });
+    L.tileLayer(esri("Reference"), { maxZoom: 12, pane: "labels", className: "map-labels" }).addTo(map);
+    L.circleMarker([lat, lon], { radius: 7, color: "#fff", weight: 2.5, fillColor: "#0ea5e9", fillOpacity: 1, pane: "labels" }).addTo(map); // your spot, above the radar
   } else {
     map.setView([lat, lon], map.getZoom());
     map.eachLayer((l) => l instanceof L.CircleMarker && l.setLatLng([lat, lon]));
@@ -247,7 +258,7 @@ function initMap() {
 // layers are only rebuilt when a new scan is published, so the map never blanks out.
 const NOAA_WMS = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows";
 const RADAR_MINUTES = 60, RADAR_STEP_MIN = 5;
-const RADAR_OPACITY = 0.7;
+const RADAR_OPACITY = 0.75;
 let radarLatest = 0;
 function waitForTiles(layer, ms = 10000) {
   return new Promise((resolve) => {
@@ -291,6 +302,7 @@ async function loadRadar() {
     layers: "conus_bref_qcd", format: "image/png", transparent: true, version: "1.1.1",
     ...(f.iso ? { time: f.iso } : {}),
     opacity: 0, maxZoom: 12, zIndex: 10, className: "radar-frame",
+    detectRetina: true, // ask NOAA for 2x-size images on high-resolution screens (phones, laptops)
     updateWhenZooming: false, keepBuffer: 4,
     attribution: '<a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a> radar',
   }).addTo(map));
@@ -645,16 +657,34 @@ function renderSports() {
   body.classList.remove("loading");
   const games = feed?.sports || [];
   const picks = list(settings.sportsTeams).map((x) => x.toLowerCase());
-  let shown = picks.length ? games.filter((g) => g.teams.some((t) => myTeam(t, picks))) : games.filter((g) => g.state === "in").concat(games.filter((g) => g.state !== "in")).slice(0, 8);
-  $("#sportsNote").textContent = picks.length ? `${shown.length} game${shown.length === 1 ? "" : "s"} for your teams` : "Top games";
   if (!games.length) { body.innerHTML = `<p class="muted">Scores appear after the next scheduled update.</p>`; return; }
-  if (!shown.length) { body.innerHTML = `<p class="muted">None of your teams play in the current schedule window. <a href="#" id="sportsAll">Show all games</a></p>`;
-    $("#sportsAll").onclick = (e) => { e.preventDefault(); shown = games.slice(0, 12); drawGames(shown, picks); }; return; }
-  drawGames(shown, picks);
-  if (!picks.length) body.insertAdjacentHTML("afterbegin", `<p class="muted">Pick your teams in Settings to see only their games.</p>`);
+  const mine = (g) => picks.length && g.teams.some((t) => myTeam(t, picks));
+  // NFL game day: every NFL game that starts today, or is still being played (a late game past midnight).
+  const sportsDay = (t) => new Date(new Date(t).getTime() - 6 * 36e5).toDateString(); // a game day runs until 6 AM
+  const today = sportsDay(Date.now());
+  const order = { in: 0, pre: 1, post: 2 };
+  const nfl = games.filter((g) => g.league === "NFL" && (g.state === "in" || sportsDay(g.date) === today))
+    .sort((a, b) => (mine(b) - mine(a)) || (order[a.state] - order[b.state]) || (Date.parse(a.date) - Date.parse(b.date)));
+  const yours = games.filter((g) => mine(g) && !nfl.includes(g));
+  const groups = [];
+  if (nfl.length) {
+    const live = nfl.filter((g) => g.state === "in").length;
+    groups.push([`🏈 NFL today${live ? ` · ${live} live` : ""}`, nfl]);
+  }
+  if (yours.length) groups.push(["Your teams", yours]);
+  if (!picks.length && !nfl.length) groups.push(["Top games", games.filter((g) => g.state === "in").concat(games.filter((g) => g.state !== "in")).slice(0, 8)]);
+  $("#sportsNote").textContent = nfl.length ? `NFL game day · ${nfl.length} game${nfl.length === 1 ? "" : "s"}` : picks.length ? `${yours.length} game${yours.length === 1 ? "" : "s"} for your teams` : "Top games";
+  if (!groups.length) {
+    body.innerHTML = `<p class="muted">None of your teams play in the current schedule window. <a href="#" id="sportsAll">Show all games</a></p>`;
+    $("#sportsAll").onclick = (e) => { e.preventDefault(); drawGames(games.slice(0, 12), picks); };
+    return;
+  }
+  body.innerHTML = groups.map(([title, gs]) => `<h3 class="sub">${esc(title)}</h3>${gamesHtml(gs, picks)}`).join("") +
+    (picks.length ? "" : `<p class="muted">Pick your teams in Settings to see their games here too.</p>`);
 }
-function drawGames(games, picks) {
-  $("#sportsBody").innerHTML = `<ul class="games">${games.map((g) => {
+function drawGames(games, picks) { $("#sportsBody").innerHTML = gamesHtml(games, picks); }
+function gamesHtml(games, picks) {
+  return `<ul class="games">${games.map((g) => {
     const when = g.state === "pre" ? new Date(g.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : g.detail;
     const teams = [...g.teams].sort((a) => (a.homeAway === "away" ? -1 : 1));
     return `<li class="game ${g.state}">
@@ -700,7 +730,7 @@ function renderBrief() {
   const items = [];
   if (lastWeather) {
     const c = lastWeather.current, dl = lastWeather.daily;
-    items.push(`${wxIcon(c.weather_code, c.is_day)} <b>${Math.round(c.temperature_2m)}°</b> and ${wxText(c.weather_code).toLowerCase()} in ${esc(settings.place.city || settings.place.name)}. High ${Math.round(dl.temperature_2m_max[0])}°, low ${Math.round(dl.temperature_2m_min[0])}°, ${dl.precipitation_probability_max[0] ?? 0}% chance of rain.`);
+    items.push(`${wxIcon(c.weather_code, c.is_day)} <b>${Math.round(c.temperature_2m)}°</b> and ${wxText(c.weather_code).toLowerCase()} in ${esc(settings.place.city || settings.place.name)}. High ${hiLo(dl, 0).hi}°, low ${hiLo(dl, 0).lo}°, ${dl.precipitation_probability_max[0] ?? 0}% chance of rain.`);
   }
   const alerts = document.querySelectorAll("#wxAlerts summary");
   if (alerts.length) items.push(`⚠️ <b>${esc(alerts[0].textContent.replace("⚠️", "").trim())}</b>`);
@@ -922,6 +952,11 @@ function initShell() {
   // Refresh every 15 minutes, and when the app comes back to the foreground after 5 minutes.
   let last = Date.now();
   setInterval(() => { if (!document.hidden) { last = Date.now(); refreshAll(); } }, 15 * 60 * 1000);
+  // While games are live, check for new scores every 5 minutes (the server updates every 10 on NFL game days).
+  setInterval(async () => {
+    if (document.hidden || !(feed?.sports || []).some((g) => g.state === "in")) return;
+    await loadFeed(); renderSports();
+  }, 5 * 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - last > 5 * 60 * 1000) { last = Date.now(); refreshAll(); } });
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
