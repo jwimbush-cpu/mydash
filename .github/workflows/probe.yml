@@ -10,4 +10,5 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node scripts/build-data.mjs data
-      - run: node -e 'const f=require("./data/feed.json");for(const[k,v]of Object.entries(f.local||{}))console.log("CHECK",k,v.length,v.map(i=>i.source+": "+i.title.slice(0,70)).join(" | "));console.log("CHECK errors",JSON.stringify(f.errors))'
+      - run: |
+          node -e 'const f=require("./data/feed.json");for(const[k,v]of Object.entries(f.local||{}))console.log("CHECK",k,v.length,v.map(i=>i.source+": "+i.title.slice(0,70)).join(" | "));console.log("CHECK errors",JSON.stringify(f.errors))'
