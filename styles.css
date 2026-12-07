@@ -107,11 +107,31 @@ body[data-page="home"] .pages .map { height: 420px; }
 .hour .t { font-size: 1rem; font-weight: 600; }
 .hour .p { color: var(--accent); font-size: .72rem; }
 .hour .w { color: var(--muted); font-size: .72rem; }
-.daily { width: 100%; border-collapse: collapse; font-size: .88rem; }
-.daily td { padding: .35rem .3rem; border-top: 1px solid var(--line); }
-.daily td:first-child { width: 5.5rem; }
+.daily { font-size: .88rem; }
+.day { border-top: 1px solid var(--line); }
+.day summary { display: grid; grid-template-columns: 5.5rem 3.2rem 1fr auto 3rem 1rem; align-items: center; gap: .4rem; padding: .45rem .3rem; cursor: pointer; list-style: none; border-radius: 8px; }
+.day summary::-webkit-details-marker { display: none; }
+.day summary::after { content: "▾"; color: var(--muted); transition: transform .2s; text-align: center; }
+.day[open] summary::after { transform: rotate(180deg); }
+.day summary:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.day .ic { white-space: nowrap; font-size: 1.05rem; }
+.day .ic small { font-size: .8rem; margin-left: .15rem; opacity: .85; }
+.day .wx-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day .hl { white-space: nowrap; }
 .daily .rng { color: var(--muted); }
 .daily .pp { color: var(--accent); text-align: right; }
+.dn-panels { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; padding: .2rem .3rem .8rem; animation: page-in .25s ease-out; }
+.dn-panel { border: 1px solid var(--line); border-radius: 12px; padding: .65rem .8rem; background: color-mix(in srgb, var(--card-2) 85%, transparent); }
+.dn-panel.night { background: linear-gradient(160deg, color-mix(in srgb, #1e1b4b 30%, var(--card-2)), var(--card-2)); }
+.dn-head { display: flex; gap: .4rem; align-items: baseline; font-size: .95rem; }
+.dn-head span { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.dn-panel p { margin: .4rem 0; line-height: 1.45; }
+.dn-facts { display: flex; flex-wrap: wrap; gap: .3rem .8rem; color: var(--muted); font-size: .8rem; }
+@media (max-width: 560px) {
+  .dn-panels { grid-template-columns: 1fr; }
+  .day summary { grid-template-columns: 4.6rem 2.8rem 1fr 2.6rem 1rem; }
+  .day .wx-desc { display: none; }
+}
 .alert { background: color-mix(in srgb, var(--warn) 18%, transparent); border: 1px solid var(--warn); border-radius: 10px; padding: .5rem .7rem; margin-bottom: .75rem; font-size: .88rem; }
 .alert summary { cursor: pointer; font-weight: 600; }
 
@@ -275,8 +295,6 @@ dialog input, dialog select { font: inherit; color: var(--text); background: var
 
 .foot { display: flex; justify-content: center; gap: 1rem; color: var(--muted); font-size: .78rem; padding: 0 1rem 1.5rem; }
 #offline { color: var(--warn); }
-.daily td { white-space: nowrap; }
-@media (max-width: 480px) { .daily .wx-desc { display: none; } }
 /* Darken the street map in dark mode so it matches the app (radar colors stay true). */
 @media (prefers-color-scheme: dark) {
   .basemap { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.4); }

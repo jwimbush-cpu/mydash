@@ -89,6 +89,7 @@ async function loadWeather() {
     body.innerHTML = `<p class="error">Couldn't load the forecast (${esc(e.message)}). It will retry automatically.</p>`;
   }
   loadAlerts();
+  loadNws();
 }
 let lastWeather = null, lastCommute = null, lastAlerts = [], lastBtc = null;
 function renderWeather(d) {
@@ -106,10 +107,15 @@ function renderWeather(d) {
   }).join("");
   const days = dl.time.map((t, i) => {
     const name = i === 0 ? "Today" : new Date(t + "T12:00").toLocaleDateString([], { weekday: "short", month: "numeric", day: "numeric" });
-    return `<tr><td>${name}</td><td>${wxIcon(dl.weather_code[i])} <span class="wx-desc">${wxText(dl.weather_code[i])}</span></td>
-      <td><b>${Math.round(dl.temperature_2m_max[i])}${T}</b> <span class="rng">${Math.round(dl.temperature_2m_min[i])}${T}</span></td>
-      <td class="rng">💨 ${Math.round(dl.wind_speed_10m_max[i])}/${Math.round(dl.wind_gusts_10m_max[i])}</td>
-      <td class="pp">${dl.precipitation_probability_max[i] ?? 0}%</td></tr>`;
+    const day = wxPart(d, t, 6, 18), night = wxPart(d, t, 18, 30);
+    return `<details class="day" data-date="${t}"${openDays.has(t) ? " open" : ""}>
+      <summary><span class="dn">${name}</span>
+        <span class="ic">${wxIcon(day ? day.code : dl.weather_code[i])}<small>${night ? wxIcon(night.code, 0) : ""}</small></span>
+        <span class="wx-desc">${wxText(dl.weather_code[i])}${night && night.code !== day?.code ? ` <span class="rng">· night: ${wxText(night.code).toLowerCase()}</span>` : ""}</span>
+        <span class="hl"><b>${Math.round(dl.temperature_2m_max[i])}${T}</b> <span class="rng">${Math.round(dl.temperature_2m_min[i])}${T}</span></span>
+        <span class="pp">${dl.precipitation_probability_max[i] ?? 0}%</span></summary>
+      <div class="dn-panels">${["Day", "Night"].map((label, k) => dayPanel(label, k ? night : day, nwsPeriod(t, !k), T, W)).join("")}</div>
+    </details>`;
   }).join("");
   $("#wxBody").innerHTML = `
     <div class="wx-now">
@@ -127,9 +133,70 @@ function renderWeather(d) {
       </div>
     </div>
     <div class="hourly" aria-label="Next 24 hours: temperature, rain chance, wind ${W}">${hours}</div>
-    <table class="daily">${days}</table>
-    <p class="fine">Forecast: Open-Meteo (NOAA and other national weather models). Wind columns: speed/gusts in ${W}.</p>`;
+    <div class="daily">${days}</div>
+    <p class="fine">Tap a day for its day and night forecast. Forecast: Open-Meteo (NOAA and other national weather models)${lastNws.periods.length ? " and the National Weather Service" : ""}.</p>`;
 }
+
+// Day (6 AM-6 PM) or night (6 PM-6 AM) summary from the hourly forecast.
+function wxPart(d, date, from, to) {
+  const h = d.hourly, start = new Date(`${date}T00:00`).getTime();
+  const idx = h.time.map((t, k) => [k, (new Date(t).getTime() - start) / 36e5]).filter(([, hr]) => hr >= from && hr < to).map(([k]) => k);
+  if (idx.length < 6) return null;
+  const wet = idx.filter((k) => h.weather_code[k] >= 51 && (h.precipitation_probability[k] ?? 0) >= 30);
+  const codes = idx.map((k) => h.weather_code[k]);
+  const code = wet.length ? Math.max(...wet.map((k) => h.weather_code[k]))
+    : [...codes].sort((a, b) => codes.filter((c) => c === b).length - codes.filter((c) => c === a).length)[0];
+  // When does it rain? Group wet hours into spans like "6 PM–2 AM".
+  const spans = [];
+  for (const k of wet) {
+    const last = spans[spans.length - 1];
+    if (last && k === last[1] + 1) last[1] = k; else spans.push([k, k]);
+  }
+  const hr = (k) => new Date(h.time[k]).toLocaleTimeString([], { hour: "numeric" });
+  return {
+    code,
+    hi: Math.round(Math.max(...idx.map((k) => h.temperature_2m[k]))),
+    lo: Math.round(Math.min(...idx.map((k) => h.temperature_2m[k]))),
+    pop: Math.max(...idx.map((k) => h.precipitation_probability[k] ?? 0)),
+    wind: Math.round(Math.max(...idx.map((k) => h.wind_speed_10m[k]))),
+    gust: Math.round(Math.max(...idx.map((k) => h.wind_gusts_10m[k]))),
+    wetText: spans.map(([a, b]) => `${wxText(h.weather_code[a]).toLowerCase()} ${hr(a)}–${new Date(new Date(h.time[b]).getTime() + 36e5).toLocaleTimeString([], { hour: "numeric" })}`).join(", "),
+  };
+}
+function dayPanel(label, part, nws, T, W) {
+  if (!part && !nws) return "";
+  const icon = part ? wxIcon(part.code, label === "Day") : "";
+  const deg = nws ? nws.temperature : label === "Day" ? part.hi : part.lo; // the forecaster's number when there is one
+  const temp = `${label === "Day" ? "High" : "Low"} ${Math.round(deg)}${T}`;
+  return `<div class="dn-panel ${label.toLowerCase()}">
+    <div class="dn-head">${icon} <b>${nws ? esc(nws.name) : label}</b> <span>${temp}</span></div>
+    ${nws ? `<p>${esc(nws.detailedForecast)}</p>` : part ? `<p>${esc(wxText(part.code))}.${part.wetText ? ` Expect ${esc(part.wetText)}.` : ""}</p>` : ""}
+    ${part ? `<div class="dn-facts"><span>💧 ${part.pop}%</span><span>💨 ${part.wind}${part.gust > part.wind + 5 ? `, gusts ${part.gust}` : ""} ${W}</span>${nws && part.wetText ? `<span>🌧️ ${esc(part.wetText)}</span>` : ""}</div>` : ""}
+  </div>`;
+}
+
+// National Weather Service day and night periods ("Monday", "Monday Night") with forecaster text. U.S. only.
+let lastNws = { key: "", periods: [] }, nwsPoints = {};
+const openDays = new Set();
+function nwsPeriod(date, daytime) {
+  return lastNws.periods.find((p) => p.startTime.slice(0, 10) === date && p.isDaytime === daytime) || null;
+}
+async function loadNws() {
+  const { lat, lon, country } = settings.place;
+  if (country && country !== "US") { lastNws = { key: "", periods: [] }; return; }
+  const pt = `${lat.toFixed(4)},${lon.toFixed(4)}`, units = settings.tempUnit === "celsius" ? "si" : "us";
+  try {
+    nwsPoints[pt] ||= (await getJSON(`https://api.weather.gov/points/${pt}`, { headers: { accept: "application/geo+json" } })).properties.forecast;
+    const f = await getJSON(`${nwsPoints[pt]}?units=${units}`, { headers: { accept: "application/geo+json" } });
+    lastNws = { key: pt + units, periods: f.properties.periods || [] };
+  } catch { lastNws = { key: "", periods: [] }; } // the hourly-based summary still shows
+  if (lastWeather) renderWeather(lastWeather);
+}
+// Remember which day is open, so a refresh doesn't close it.
+document.addEventListener("toggle", (e) => {
+  if (!e.target.matches?.("details.day")) return;
+  openDays[e.target.open ? "add" : "delete"](e.target.dataset.date);
+}, true);
 async function loadAlerts() {
   const box = $("#wxAlerts");
   box.innerHTML = "";
