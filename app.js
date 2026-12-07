@@ -14,6 +14,12 @@ const DEFAULTS = {
   commuteTo: "",
   commuteFromGeo: null, // { lat, lon, label } looked up from the address
   commuteToGeo: null,
+  sportsTeams: "",   // e.g. "Commanders, Wizards"
+  watchStocks: "",   // e.g. "AAPL, NVDA" (prices need a free Finnhub key)
+  watchCrypto: "",   // e.g. "ETH, SOL"
+  eiaKey: "",        // free EIA key for gas price averages
+  alertsOn: false,   // notifications for severe weather and big market moves
+  alertMove: 3,      // percent move that triggers a market alert
   finnhubKey: "",
 };
 const STORE_KEY = "mydash.settings.v1";
@@ -80,7 +86,9 @@ async function loadWeather() {
   }
   loadAlerts();
 }
+let lastWeather = null, lastCommute = null, lastAlerts = [], lastBtc = null;
 function renderWeather(d) {
+  lastWeather = d;
   document.body.classList.toggle("night", !d.current.is_day);
   const c = d.current, h = d.hourly, dl = d.daily, W = windLabel(), T = "°";
   const nowIdx = Math.max(0, h.time.findIndex((t) => t >= c.time.slice(0, 13)));
@@ -125,6 +133,8 @@ async function loadAlerts() {
   try {
     const { lat, lon } = settings.place;
     const d = await getJSON(`https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { accept: "application/geo+json" } });
+    lastAlerts = (d.features || []).map((f) => f.properties);
+    checkAlerts();
     box.innerHTML = (d.features || []).slice(0, 4).map(({ properties: a }) =>
       `<details class="alert"><summary>⚠️ ${esc(a.event)} until ${a.ends || a.expires ? fmtTime(a.ends || a.expires) : "further notice"}</summary>
        <p>${esc(a.headline || "")}</p><p>${esc(a.instruction || "")}</p></details>`).join("");
@@ -278,9 +288,30 @@ function renderNews() {
     ol.innerHTML = sec.items.map((i) => `<li>
       ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}
       <div><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
-      <div class="meta">${esc(i.source)}${i.date ? " · " + ago(i.date) : ""}</div></div></li>`).join("");
+      <div class="meta">${esc(i.source)}${i.date ? " · " + ago(i.date) : ""}</div>${key === "music" ? musicLinks(i) : ""}</div></li>`).join("");
   });
 }
+
+// Music: a 30-second preview (Apple) when the release was found, plus Spotify and Apple Music links.
+function musicLinks(i) {
+  const q = encodeURIComponent(i.artist && i.track ? `${i.artist} ${i.track}` : i.title.replace(/["“”]/g, ""));
+  return `<div class="music-links">
+    ${i.preview ? `<button class="btn small play" data-src="${esc(i.preview)}" aria-label="Play preview of ${esc(i.track)}">▶ Preview</button>` : ""}
+    <a class="chip" href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a>
+    <a class="chip" href="${esc(i.apple || `https://music.apple.com/us/search?term=${q}`)}" target="_blank" rel="noopener">Apple Music</a>
+  </div>`;
+}
+let previewAudio = null;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button.play");
+  if (!b) return;
+  if (previewAudio && previewAudio.dataset.src === b.dataset.src && !previewAudio.paused) { previewAudio.pause(); b.textContent = "▶ Preview"; return; }
+  previewAudio?.pause();
+  document.querySelectorAll("button.play").forEach((x) => (x.textContent = "▶ Preview"));
+  previewAudio = new Audio(b.dataset.src); previewAudio.dataset.src = b.dataset.src;
+  previewAudio.onended = () => (b.textContent = "▶ Preview");
+  previewAudio.play().then(() => (b.textContent = "⏸ Pause")).catch(() => (b.textContent = "Preview unavailable"));
+});
 
 // ---------- Markets ----------
 function sparkline(values, up) {
@@ -325,6 +356,7 @@ async function loadBitcoin() {
   try {
     const d = await getJSON("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true");
     const b = d.bitcoin, pct = b.usd_24h_change;
+    lastBtc = { pct };
     const change = b.usd - b.usd / (1 + pct / 100);
     box.innerHTML = quoteHtml({ symbol: "BTC", name: "Bitcoin · 24 h change", price: b.usd, change, changePct: pct, spark: feed?.bitcoin?.spark }, true);
     $("#mktUpdated").textContent = `BTC ${fmtTime(b.last_updated_at * 1000)}`;
@@ -409,6 +441,7 @@ async function loadCommute() {
     [a, b] = await Promise.all([commuteGeo("commuteFrom"), commuteGeo("commuteTo")]);
     const r = await getJSON(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`);
     const route = r.routes?.[0];
+    if (route) lastCommute = route.duration;
     if (route) estimate = `<div class="commute-time"><span class="big-num">${fmtDuration(route.duration)}</span> by car without traffic · ${(route.distance / 1609.34).toFixed(1)} mi</div>`;
   } catch (e) {
     estimate = `<p class="error">Couldn't estimate the drive (${esc(e.message)}). The buttons below still work.</p>`;
@@ -435,6 +468,168 @@ async function loadCommute() {
   } else map.hidden = true;
 }
 
+
+// ---------- Watchlist (symbols saved on this device) ----------
+const list = (text) => (text || "").split(",").map((x) => x.trim()).filter(Boolean);
+const CRYPTO_IDS = { BTC: "bitcoin", ETH: "ethereum", SOL: "solana", XRP: "ripple", DOGE: "dogecoin", ADA: "cardano", LTC: "litecoin", AVAX: "avalanche-2", DOT: "polkadot", LINK: "chainlink", SHIB: "shiba-inu", MATIC: "matic-network", BNB: "binancecoin", USDC: "usd-coin", USDT: "tether" };
+async function renderWatchlist() {
+  const box = $("#watchList");
+  const stocks = list(settings.watchStocks).map((x) => x.toUpperCase());
+  const coins = list(settings.watchCrypto);
+  if (!stocks.length && !coins.length) {
+    box.innerHTML = `<p class="muted">Add stocks or crypto to your watchlist in Settings.</p>`; return;
+  }
+  const rows = [];
+  if (coins.length) {
+    const ids = coins.map((c) => CRYPTO_IDS[c.toUpperCase()] || c.toLowerCase());
+    try {
+      const d = await getJSON(`https://api.coingecko.com/api/v3/simple/price?ids=${ids.join(",")}&vs_currencies=usd&include_24hr_change=true`);
+      ids.forEach((id, k) => {
+        const c = d[id]; if (!c) { rows.push(`<p class="muted">${esc(coins[k])}: not found on CoinGecko.</p>`); return; }
+        const pct = c.usd_24h_change || 0;
+        rows.push(quoteHtml({ symbol: coins[k].toUpperCase(), name: "24 h change", price: c.usd, change: c.usd - c.usd / (1 + pct / 100), changePct: pct }));
+      });
+    } catch (e) { rows.push(`<p class="error">Crypto prices unavailable (${esc(e.message)}).</p>`); }
+  }
+  if (stocks.length) {
+    if (!settings.finnhubKey) rows.push(`<p class="muted">Add a free Finnhub key in Settings to see prices for ${esc(stocks.join(", "))}.</p>`);
+    else {
+      const res = await Promise.allSettled(stocks.map((sym) => getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(settings.finnhubKey)}`)));
+      res.forEach((r, k) => {
+        if (r.status === "fulfilled" && r.value?.c) rows.push(quoteHtml({ symbol: stocks[k], name: "Live · Finnhub", price: r.value.c, change: r.value.d, changePct: r.value.dp }));
+        else rows.push(`<p class="muted">${esc(stocks[k])}: no price from Finnhub.</p>`);
+      });
+    }
+  }
+  box.innerHTML = rows.join("");
+  if (typeof checkAlerts === "function") checkAlerts();
+}
+
+// ---------- Sports ----------
+function myTeam(t, picks) {
+  const hay = [t.name, t.short, t.abbr, t.location].filter(Boolean).map((x) => x.toLowerCase());
+  return picks.some((p) => hay.some((h) => h === p || h.endsWith(" " + p) || h.includes(p) && p.length > 3));
+}
+function renderSports() {
+  const body = $("#sportsBody");
+  body.classList.remove("loading");
+  const games = feed?.sports || [];
+  const picks = list(settings.sportsTeams).map((x) => x.toLowerCase());
+  let shown = picks.length ? games.filter((g) => g.teams.some((t) => myTeam(t, picks))) : games.filter((g) => g.state === "in").concat(games.filter((g) => g.state !== "in")).slice(0, 8);
+  $("#sportsNote").textContent = picks.length ? `${shown.length} game${shown.length === 1 ? "" : "s"} for your teams` : "Top games";
+  if (!games.length) { body.innerHTML = `<p class="muted">Scores appear after the next scheduled update.</p>`; return; }
+  if (!shown.length) { body.innerHTML = `<p class="muted">None of your teams play in the current schedule window. <a href="#" id="sportsAll">Show all games</a></p>`;
+    $("#sportsAll").onclick = (e) => { e.preventDefault(); shown = games.slice(0, 12); drawGames(shown, picks); }; return; }
+  drawGames(shown, picks);
+  if (!picks.length) body.insertAdjacentHTML("afterbegin", `<p class="muted">Pick your teams in Settings to see only their games.</p>`);
+}
+function drawGames(games, picks) {
+  $("#sportsBody").innerHTML = `<ul class="games">${games.map((g) => {
+    const when = g.state === "pre" ? new Date(g.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : g.detail;
+    const teams = [...g.teams].sort((a) => (a.homeAway === "away" ? -1 : 1));
+    return `<li class="game ${g.state}">
+      <div class="lg">${esc(g.league)}<span class="${g.state === "in" ? "live" : ""}">${esc(g.state === "in" ? "LIVE · " + g.detail : when)}</span></div>
+      ${teams.map((t) => `<div class="team${t.winner ? " won" : ""}${myTeam(t, picks) ? " mine" : ""}">
+        ${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<span>${esc(t.name || t.abbr)}</span>
+        <b>${g.state === "pre" ? "" : esc(t.score ?? "")}</b></div>`).join("")}
+    </li>`;
+  }).join("")}</ul>`;
+}
+
+// ---------- Gas prices (EIA weekly averages; key saved on this device) ----------
+const GAS_AREAS = [["NUS", "U.S. average"], ["R1Z", "Lower Atlantic (incl. Virginia, D.C. area and Florida)"], ["SFL", "Florida"]];
+async function loadGas() {
+  const body = $("#gasBody");
+  const near = [settings.commuteFrom || settings.place.name, settings.homeArea].filter(Boolean);
+  $("#gasLinks").innerHTML = [...new Set(near)].map((p) => `<a href="https://www.gasbuddy.com/home?search=${encodeURIComponent(p)}&fuel=1" target="_blank" rel="noopener">⛽ Cheapest stations near ${esc(p)} <span>GasBuddy ↗</span></a>`).join("");
+  body.classList.remove("loading");
+  if (!settings.eiaKey) {
+    body.innerHTML = `<p class="muted">For weekly average prices, add a free EIA key in Settings (sign up at <a href="https://www.eia.gov/opendata/register.php" target="_blank" rel="noopener">eia.gov/opendata</a>, it arrives by email). Station prices work without it.</p>`;
+    return;
+  }
+  try {
+    const q = GAS_AREAS.map(([a]) => `facets[duoarea][]=${a}`).join("&");
+    const d = await getJSON(`https://api.eia.gov/v2/petroleum/pri/gnd/data/?api_key=${encodeURIComponent(settings.eiaKey)}&frequency=weekly&data[0]=value&facets[product][]=EPMR&${q}&sort[0][column]=period&sort[0][direction]=desc&length=12`);
+    const rows = d.response?.data || [];
+    body.innerHTML = `<table class="gas">${GAS_AREAS.map(([a, label]) => {
+      const pts = rows.filter((r) => r.duoarea === a);
+      if (!pts.length) return "";
+      const [now, prev] = pts;
+      const ch = prev ? now.value - prev.value : 0;
+      return `<tr><td>${esc(label)}</td><td class="px">$${Number(now.value).toFixed(2)}</td><td class="${ch > 0 ? "down" : "up"}">${prev ? (ch >= 0 ? "+" : "") + ch.toFixed(2) : ""}</td></tr>`;
+    }).join("")}</table>`;
+    $("#gasNote").textContent = rows[0] ? `Week of ${new Date(rows[0].period + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" })}` : "";
+  } catch (e) { body.innerHTML = `<p class="error">Couldn't load gas averages (${esc(e.message)}). Check the EIA key in Settings.</p>`; }
+}
+
+// ---------- Morning brief (top of Home) ----------
+function renderBrief() {
+  const h = new Date().getHours();
+  $("#briefHello").textContent = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  $("#briefDate").textContent = new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  const items = [];
+  if (lastWeather) {
+    const c = lastWeather.current, dl = lastWeather.daily;
+    items.push(`${wxIcon(c.weather_code, c.is_day)} <b>${Math.round(c.temperature_2m)}°</b> and ${wxText(c.weather_code).toLowerCase()} in ${esc(settings.place.city || settings.place.name)}. High ${Math.round(dl.temperature_2m_max[0])}°, low ${Math.round(dl.temperature_2m_min[0])}°, ${dl.precipitation_probability_max[0] ?? 0}% chance of rain.`);
+  }
+  const alerts = document.querySelectorAll("#wxAlerts summary");
+  if (alerts.length) items.push(`⚠️ <b>${esc(alerts[0].textContent.replace("⚠️", "").trim())}</b>`);
+  const st = feed?.stocks || [];
+  const idx = st.filter((q) => q.index).map((q) => `${esc(q.label)} ${q.changePct >= 0 ? "▲" : "▼"} ${Math.abs(q.changePct).toFixed(1)}%`);
+  const btc = feed?.bitcoin;
+  if (idx.length || btc) items.push(`📈 ${idx.join(", ")}${btc ? `${idx.length ? "; " : ""}bitcoin ${fmtMoney(btc.price, 0)}` : ""}.`);
+  if (lastCommute) items.push(`🚗 About <b>${fmtDuration(lastCommute)}</b> to work without traffic. <a href="#commute">Check live traffic</a>`);
+  if (typeof nextEventLine === "function") { const ev = nextEventLine(); if (ev) items.push(ev); }
+  const picks = list(settings.sportsTeams).map((x) => x.toLowerCase());
+  const game = picks.length && (feed?.sports || []).find((g) => g.teams.some((t) => myTeam(t, picks)) && g.state !== "post");
+  if (game) items.push(`🏟️ ${esc(game.name)}: ${esc(game.state === "in" ? "live now, " + game.detail : new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))}`);
+  const top = feed?.sections?.us?.items?.[0] || feed?.sections?.world?.items?.[0];
+  if (top) items.push(`📰 <a href="${esc(top.link)}" target="_blank" rel="noopener">${esc(top.title)}</a>`);
+  $("#briefList").innerHTML = items.map((x) => `<li>${x}</li>`).join("") || `<li class="muted">Loading…</li>`;
+  const q = feed?.quote;
+  const bq = $("#quote");
+  if (q) { bq.hidden = false; bq.innerHTML = `“${esc(q.text)}” <cite>— ${esc(q.author)}</cite> <a class="fine" href="https://zenquotes.io/" target="_blank" rel="noopener">Quote by ZenQuotes</a>`; }
+}
+
+
+// ---------- Alerts (notifications on this device) ----------
+// Checked whenever data refreshes. The service worker repeats the check in the background where
+// the browser allows it (installed app on Android). Each alert is sent once.
+const ALERTED_KEY = "mydash.alerted.v1";
+async function notify(tag, title, body, url = "./") {
+  const sent = JSON.parse(localStorage.getItem(ALERTED_KEY) || "{}");
+  if (sent[tag]) return;
+  sent[tag] = Date.now();
+  for (const [k, t] of Object.entries(sent)) if (Date.now() - t > 3 * 864e5) delete sent[k]; // forget after 3 days
+  localStorage.setItem(ALERTED_KEY, JSON.stringify(sent));
+  const reg = await navigator.serviceWorker?.getRegistration();
+  const opts = { body, tag, icon: "icons/icon-192.png", badge: "icons/icon-192.png", data: { url } };
+  if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
+}
+function marketMoves() {
+  const out = [];
+  for (const q of feed?.stocks || []) if (q.symbol === "VTI" || q.index) out.push({ name: q.label || q.symbol, pct: q.changePct, day: (q.time || "").slice(0, 10) });
+  if (lastBtc) out.push({ name: "Bitcoin", pct: lastBtc.pct, day: new Date().toISOString().slice(0, 10) });
+  return out;
+}
+function checkAlerts() {
+  if (!settings.alertsOn || !("Notification" in window) || Notification.permission !== "granted") return;
+  const limit = Number(settings.alertMove) || 3;
+  for (const m of marketMoves()) {
+    if (Math.abs(m.pct) >= limit) notify(`move-${m.name}-${m.day}-${m.pct > 0 ? "up" : "down"}`, `${m.name} ${m.pct > 0 ? "up" : "down"} ${Math.abs(m.pct).toFixed(1)}%`, `${m.name} has moved ${m.pct.toFixed(2)}% today.`, "./#markets");
+  }
+  for (const a of lastAlerts) notify(`wx-${a.id}`, `⚠️ ${a.event}`, a.headline || "", "./#weather");
+}
+async function syncAlertPrefs() {
+  // Share the alert settings with the service worker for background checks (stays on this device).
+  const prefs = { alertsOn: settings.alertsOn, alertMove: settings.alertMove, lat: settings.place.lat, lon: settings.place.lon, country: settings.place.country };
+  try { await (await caches.open("mydash-prefs")).put("prefs.json", new Response(JSON.stringify(prefs))); } catch {}
+  const reg = await navigator.serviceWorker?.ready;
+  if (settings.alertsOn && reg && "periodicSync" in reg) {
+    try { await reg.periodicSync.register("mydash-alerts", { minInterval: 2 * 60 * 60 * 1000 }); } catch { /* only for installed apps */ }
+  } else if (reg && "periodicSync" in reg) { try { await reg.periodicSync.unregister("mydash-alerts"); } catch {} }
+}
+
 // ---------- Settings dialog ----------
 const STATES = { Alabama:"AL",Alaska:"AK",Arizona:"AZ",Arkansas:"AR",California:"CA",Colorado:"CO",Connecticut:"CT",Delaware:"DE","District of Columbia":"DC",Florida:"FL",Georgia:"GA",Hawaii:"HI",Idaho:"ID",Illinois:"IL",Indiana:"IN",Iowa:"IA",Kansas:"KS",Kentucky:"KY",Louisiana:"LA",Maine:"ME",Maryland:"MD",Massachusetts:"MA",Michigan:"MI",Minnesota:"MN",Mississippi:"MS",Missouri:"MO",Montana:"MT",Nebraska:"NE",Nevada:"NV","New Hampshire":"NH","New Jersey":"NJ","New Mexico":"NM","New York":"NY","North Carolina":"NC","North Dakota":"ND",Ohio:"OH",Oklahoma:"OK",Oregon:"OR",Pennsylvania:"PA","Rhode Island":"RI","South Carolina":"SC","South Dakota":"SD",Tennessee:"TN",Texas:"TX",Utah:"UT",Vermont:"VT",Virginia:"VA",Washington:"WA","West Virginia":"WV",Wisconsin:"WI",Wyoming:"WY","Puerto Rico":"PR" };
 let pendingPlace = null, searchTimer;
@@ -450,6 +645,9 @@ function openSettings() {
   $("#redfinUrl").value = settings.redfinUrl;
   $("#commuteFrom").value = settings.commuteFrom;
   $("#commuteTo").value = settings.commuteTo;
+  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey"]) $("#" + k).value = settings[k];
+  $("#alertsOn").checked = settings.alertsOn;
+  $("#alertMove").value = settings.alertMove;
   $("#finnhubKey").value = settings.finnhubKey;
   $("#settings").showModal();
 }
@@ -503,6 +701,12 @@ function onSettingsClose() {
   settings.redfinUrl = isRedfinUrl(rf) ? rf : "";
   settings.commuteFrom = $("#commuteFrom").value.trim() || DEFAULTS.commuteFrom;
   settings.commuteTo = $("#commuteTo").value.trim();
+  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey"]) settings[k] = $("#" + k).value.trim();
+  settings.alertMove = Number($("#alertMove").value) || DEFAULTS.alertMove;
+  settings.alertsOn = $("#alertsOn").checked;
+  if (settings.alertsOn && "Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission().then((p) => { if (p !== "granted") { settings.alertsOn = false; saveSettings(); } syncAlertPrefs(); checkAlerts(); });
+  }
   settings.finnhubKey = $("#finnhubKey").value.trim();
   saveSettings();
   loadWeather();
@@ -510,12 +714,17 @@ function onSettingsClose() {
   if (!$("#windMap").hidden) switchMap("wind");
   renderHomes();
   renderStocks();
-  loadCommute();
+  loadCommute().then(renderBrief);
+  renderWatchlist();
+  renderSports();
+  loadGas();
+  syncAlertPrefs();
+  checkAlerts();
 }
 
 
 // ---------- Pages (one per tab) ----------
-const PAGES = ["home", "weather", "radar", "commute", "markets", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
+const PAGES = ["home", "weather", "radar", "commute", "markets", "sports", "gas", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
 function showPage(id) {
   if (!PAGES.includes(id)) id = "home"; // the all-in-one dashboard opens first
   document.body.dataset.page = id;
@@ -551,9 +760,13 @@ function initPages() {
 // ---------- App shell ----------
 function refreshAll() {
   $("#today").textContent = new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
-  loadWeather();
-  loadFeed().then(loadBitcoin);
-  loadCommute();
+  Promise.allSettled([
+    loadWeather(),
+    loadFeed().then(() => { renderSports(); return loadBitcoin(); }).then(checkAlerts),
+    loadCommute(),
+  ]).then(renderBrief);
+  renderWatchlist();
+  loadGas();
   if (map) loadRadar();
 }
 let deferredInstall = null;
@@ -596,6 +809,7 @@ function initShell() {
 
 initShell();
 initPages();
+syncAlertPrefs();
 renderHomes();
 initMap();
 refreshAll();

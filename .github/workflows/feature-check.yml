@@ -1,0 +1,37 @@
+name: Feature check (temporary)
+on:
+  push:
+    branches: [claude/project-thread-rgsoow]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/build-data.mjs data
+      - run: |
+          node -e '
+          const d = require("./data/feed.json");
+          console.log("CHK quote:", JSON.stringify(d.quote));
+          console.log("CHK sports:", d.sports.length, "games; leagues:", [...new Set(d.sports.map(g => g.league))].join(", "));
+          for (const g of d.sports.slice(0, 4)) console.log("CHK game:", g.league, g.name, g.state, g.detail, g.teams.map(t => t.name + " " + (t.score ?? "")).join(" vs "));
+          for (const i of d.sections.music.items) console.log("CHK music:", i.preview ? "PREVIEW" : "-------", i.title.slice(0, 70), "=>", i.artist || "", "/", i.track || "");
+          console.log("CHK errors:", d.errors);'
+      - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: |
+          (python3 -m http.server 8080 >/dev/null 2>&1 &) && sleep 1 && node -e '
+          const { chromium } = require("playwright");
+          (async () => { const b = await chromium.launch(); const p = await b.newPage();
+            p.on("pageerror", e => console.log("CHK pageerror", e.message));
+            await p.goto("http://localhost:8080/README.md");
+            const r = await p.evaluate(async () => { const o = {}; for (const [k,u] of Object.entries({ finnhub: "https://finnhub.io/api/v1/quote?symbol=AAPL&token=x", preview: "" })) { if (!u) continue; try { const x = await fetch(u); o[k] = x.status + " cors-ok"; } catch (e) { o[k] = "BLOCKED"; } } return o; });
+            console.log("CHK browser:", JSON.stringify(r));
+            await p.addInitScript(() => localStorage.setItem("mydash.settings.v1", JSON.stringify({ sportsTeams: "Commanders, Wizards, Capitals" })));
+            await p.goto("http://localhost:8080/#home"); await p.waitForTimeout(12000);
+            console.log("CHK brief:", (await p.textContent("#briefList")).replace(/\s+/g, " ").slice(0, 400));
+            console.log("CHK quoteUI:", (await p.textContent("#quote")).replace(/\s+/g, " ").slice(0, 160));
+            console.log("CHK sportsUI:", (await p.textContent("#sportsBody")).replace(/\s+/g, " ").slice(0, 300));
+            console.log("CHK previews:", await p.$$eval("button.play", b => b.length));
+            await b.close(); })();'

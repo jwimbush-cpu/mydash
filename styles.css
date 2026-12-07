@@ -125,6 +125,42 @@ body[data-page="home"] .pages .map { height: 420px; }
 .seg-btn { background: none; border: 0; color: var(--muted); padding: .3rem .8rem; font: inherit; font-size: .82rem; cursor: pointer; }
 .seg-btn.active { background: var(--accent); color: #fff; }
 
+/* Morning brief (Home only) */
+.pages > section.home-only { display: none; }
+body[data-page="home"] .pages > section.home-only { display: block; grid-column: 1 / -1; }
+.brief-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; font-size: 1rem; }
+.brief-list a { color: var(--accent); }
+.quote-day { margin: .9rem 0 0; padding: .6rem .9rem; border-left: 3px solid var(--accent); font-style: italic; color: var(--text); background: color-mix(in srgb, var(--card-2) 70%, transparent); border-radius: 0 8px 8px 0; }
+.quote-day cite { font-style: normal; color: var(--muted); }
+.quote-day a { margin-left: .4rem; }
+h3.sub { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 1rem 0 .2rem; font-weight: 600; }
+dialog h3.sub { margin: .4rem 0 0; }
+dialog label.check { display: flex; flex-direction: row; align-items: center; gap: .5rem; color: var(--text); }
+dialog label.check input { width: auto; }
+
+/* Sports */
+.games { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.game { background: color-mix(in srgb, var(--card-2) 80%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .65rem; }
+.game .lg { display: flex; justify-content: space-between; font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .3rem; }
+.game .lg .live { color: var(--down); font-weight: 700; }
+.game .team { display: flex; align-items: center; gap: .45rem; padding: .12rem 0; }
+.game .team img { width: 22px; height: 22px; object-fit: contain; }
+.game .team span { flex: 1; }
+.game .team b { font-variant-numeric: tabular-nums; }
+.game .team.won { font-weight: 700; }
+.game .team.mine span { color: var(--accent); font-weight: 650; }
+
+/* Gas */
+table.gas { width: 100%; border-collapse: collapse; margin-bottom: .8rem; }
+table.gas td { padding: .45rem .3rem; border-top: 1px solid var(--line); }
+table.gas td.px { font-size: 1.3rem; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+table.gas td:last-child { text-align: right; width: 4rem; font-variant-numeric: tabular-nums; }
+
+/* Music links */
+.music-links { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .35rem; align-items: center; }
+.chip { font-size: .75rem; text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: .15rem .55rem; color: var(--muted); }
+.chip:hover { color: var(--text); border-color: var(--accent); }
+
 /* Commute */
 .commute-route { display: grid; gap: .2rem; font-size: .92rem; margin-bottom: .6rem; }
 .commute-route b { color: var(--muted); font-weight: 500; display: inline-block; width: 3rem; }
@@ -236,6 +272,21 @@ body[data-page="commute"] #bg .fx2 { top: 38vh; background: linear-gradient(90de
 body[data-page="commute"] #bg .fx3 { top: 46vh; background: linear-gradient(90deg, transparent, #fde68a, #fff); box-shadow: 0 16px 0 #fef3c7, 0 34px 0 #fde68a; animation-duration: 1.9s; animation-delay: -1s; }
 @keyframes road { to { background-position: 0 120px, 0 0; } }
 @keyframes trail { to { transform: translateX(180vw); } }
+
+/* Sports: stadium lights over a striped field. */
+body[data-page="sports"] #bg { background: linear-gradient(180deg, #020617 0%, #0f172a 40%, #14532d 70%, #166534 100%); }
+body[data-page="sports"] #bg .fx1 { display: block; left: 0; right: 0; bottom: 0; height: 45vh; transform: perspective(600px) rotateX(55deg); transform-origin: bottom;
+  background: repeating-linear-gradient(90deg, rgb(255 255 255 / .0) 0 8%, rgb(255 255 255 / .35) 8% 8.3%), repeating-linear-gradient(90deg, #15803d 0 16%, #16a34a 16% 32%); }
+body[data-page="sports"] #bg .fx2, body[data-page="sports"] #bg .fx3 { display: block; top: -10vh; width: 40vw; height: 80vh; filter: blur(20px); transform-origin: top center;
+  background: linear-gradient(180deg, rgb(255 255 255 / .55), transparent 75%); clip-path: polygon(45% 0, 55% 0, 100% 100%, 0 100%); animation: sway 7s ease-in-out infinite alternate; }
+body[data-page="sports"] #bg .fx2 { left: 2vw; }
+body[data-page="sports"] #bg .fx3 { right: 2vw; animation-delay: -3.5s; }
+
+/* Gas: sunset over a desert highway with a glowing pump light. */
+body[data-page="gas"] #bg { background: linear-gradient(180deg, #1e1b4b 0%, #7c2d12 55%, #ea580c 80%, #fbbf24 100%); }
+body[data-page="gas"] #bg .fx1 { display: block; left: 50%; bottom: 10vh; width: 40vmax; height: 40vmax; margin-left: -20vmax; border-radius: 50%; background: radial-gradient(circle, #fde68a, #f97316 55%, transparent 70%); animation: pulse 6s ease-in-out infinite; }
+body[data-page="gas"] #bg .fx2 { display: block; left: 0; right: 0; bottom: 0; height: 18vh; background: linear-gradient(180deg, #111827, #030712); }
+body[data-page="gas"] #bg .fx3 { display: block; left: 0; right: 0; bottom: 8vh; height: 4px; background: repeating-linear-gradient(90deg, #fde047 0 40px, transparent 40px 90px); animation: scroll-x 2s linear infinite; width: 200%; }
 
 /* Markets: trading-floor green with a scrolling price chart and grid. */
 body[data-page="markets"] #bg, body[data-page="news-markets"] #bg { background: linear-gradient(160deg, #022c22 0%, #064e3b 50%, #0f172a 100%); }

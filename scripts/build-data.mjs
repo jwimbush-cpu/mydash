@@ -132,6 +132,68 @@ async function quote(symbol) {
   }
 }
 
+
+// ---------- Sports scores (ESPN's public scoreboard; browsers can't read it directly) ----------
+async function buildSports() {
+  const leagues = config.sports || [];
+  const out = [];
+  await Promise.all(leagues.map(async (lg) => {
+    try {
+      const d = JSON.parse(await get(`https://site.api.espn.com/apis/site/v2/sports/${lg.path}/scoreboard`));
+      for (const ev of d.events || []) {
+        const comp = ev.competitions?.[0] || {};
+        out.push({
+          league: lg.label,
+          date: ev.date,
+          name: ev.shortName || ev.name,
+          state: comp.status?.type?.state || ev.status?.type?.state, // pre | in | post
+          detail: comp.status?.type?.shortDetail || ev.status?.type?.shortDetail || "",
+          link: ev.links?.[0]?.href || "",
+          teams: (comp.competitors || []).map((c) => ({
+            name: c.team?.displayName, short: c.team?.shortDisplayName, abbr: c.team?.abbreviation,
+            location: c.team?.location, logo: c.team?.logo, score: c.score, homeAway: c.homeAway, winner: !!c.winner,
+          })),
+        });
+      }
+    } catch (e) { errors.push(`sports ${lg.label}: ${e.message}`); }
+  }));
+  out.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  return out;
+}
+
+// ---------- Quote of the day (ZenQuotes; attribution shown in the app) ----------
+async function buildQuote() {
+  try {
+    const [q] = JSON.parse(await get("https://zenquotes.io/api/today"));
+    if (q?.q) return { text: q.q, author: q.a, source: "ZenQuotes" };
+  } catch (e) { errors.push(`quote: ${e.message}`); }
+  return null;
+}
+
+// ---------- Music previews (Apple's iTunes Search API) ----------
+// Headlines usually read like: Artist Drops New Single "Song". Find the quoted title and the
+// artist, look the song up, and keep it only if the artist name matches the headline.
+async function addPreviews(items) {
+  await Promise.all(items.map(async (item) => {
+    const t = item.title.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+    const quoted = (t.match(/"([^"]{2,80})"/) || t.match(/'([^']{2,80})'/) || [])[1];
+    const lead = t.split(/\s+(?:drops?|releases?|shares?|unveils?|returns?|debuts?|premieres?|delivers?|teams? up|links? up|taps|announces?|is back|gets?|and|&|feat\.?|ft\.?|x|with|on|reveals?|enlists?|recruits?|joins?)\b|[:,|–—-]\s/i)[0].trim();
+    if (!lead || lead.length > 40) return;
+    const term = quoted ? `${lead} ${quoted}` : lead;
+    try {
+      const d = JSON.parse(await get(`https://itunes.apple.com/search?media=music&entity=${quoted ? "song" : "album"}&limit=5&term=${encodeURIComponent(term)}`));
+      const norm = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const hit = (d.results || []).find((r) => norm(lead).includes(norm(r.artistName)) || norm(r.artistName).includes(norm(lead)));
+      if (!hit) return;
+      item.preview = hit.previewUrl || "";
+      item.art = (hit.artworkUrl100 || "").replace("100x100", "200x200");
+      item.apple = hit.trackViewUrl || hit.collectionViewUrl || "";
+      item.track = hit.trackName || hit.collectionName || "";
+      item.artist = hit.artistName || "";
+    } catch { /* a missing preview is fine */ }
+  }));
+}
+
 // ---------- Main ----------
 const sectionEntries = await Promise.all(
   Object.entries(config.sections).map(async ([k, s]) => [k, await buildSection(k, s)])
@@ -143,16 +205,21 @@ const stocks = (await Promise.all(config.stocks.map(async (entry) => {
   return q && { ...q, label: e.label || e.symbol, index: !!e.index };
 }))).filter(Boolean);
 const btc = await quote("BTC-USD");
+const [sports, quoteOfDay] = await Promise.all([buildSports(), buildQuote()]);
+if (sectionEntries.find(([k]) => k === "music")) await addPreviews(sectionEntries.find(([k]) => k === "music")[1].items);
 
 const out = {
   generatedAt: new Date().toISOString(),
   stocks,
   bitcoin: btc,
   sections: Object.fromEntries(sectionEntries),
+  sports,
+  quote: quoteOfDay,
   errors,
 };
 await mkdir(outDir, { recursive: true });
 await writeFile(path.join(outDir, "feed.json"), JSON.stringify(out));
 console.log(`Wrote ${path.join(outDir, "feed.json")}: ${stocks.length} quotes, ` +
-  sectionEntries.map(([k, s]) => `${k}=${s.items.length}`).join(" "));
+  sectionEntries.map(([k, s]) => `${k}=${s.items.length}`).join(" ") +
+  ` sports=${sports.length} quote=${quoteOfDay ? "yes" : "no"} previews=${(out.sections.music?.items || []).filter((i) => i.preview).length}`);
 if (errors.length) console.log("Problems:\n  " + errors.join("\n  "));

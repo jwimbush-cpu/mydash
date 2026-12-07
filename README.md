@@ -6,10 +6,13 @@ A personal daily dashboard that installs as an app on Windows and Android. It sh
 - **Commute and traffic**: drive estimate, a live Waze traffic map, and one-tap Google Maps (live-traffic arrival time, or Metro and bus) and Waze directions between two addresses you set in Settings. The addresses stay on your device.
 - **Radar and wind maps**: animated radar for the U.S. over the last hour (NOAA MRMS) and a live wind map (Windy).
 - **Markets**: the S&P 500 and Dow Jones indexes, VTI and QQQ with one-month sparklines, plus bitcoin.
+- **Morning brief** at the top of Home: weather, markets, commute, your next game, top headline and a quote of the day.
+- **Sports** scores for the teams you pick, a **watchlist** of your own stocks and crypto, and **gas prices** (EIA weekly averages and GasBuddy station links).
+- **Alerts**: notifications for National Weather Service alerts and big moves in VTI, the S&P 500, the Dow or bitcoin.
 - **News**: market, tech, world and U.S. headlines.
 
 The app opens on **Home**, an all-in-one view of every section. Each section is also its own page (tap the tabs or swipe on a phone), with an animated background themed to the page.
-- **New R&B and hip-hop releases** from music news sites.
+- **New R&B and hip-hop releases** from music news sites, with 30-second previews and Spotify and Apple Music links.
 - **New single-family homes under $450k** in Tampa, FL (changeable in Settings, separate from the weather city): one-tap searches on Realtor.com, Zillow and Redfin. You can paste your own Redfin saved-search link in Settings (stored only on your device).
 
 Everything is free and needs no accounts or API keys.
@@ -64,3 +67,7 @@ npx serve .                        # then open http://localhost:3000
 - `scripts/build-data.mjs`: fetches stock prices and headlines (Node 20+, no dependencies)
 - `config/sources.json`: stock symbols and news feeds
 - `vendor/leaflet/`: map library ([Leaflet](https://leafletjs.com), BSD-2-Clause)
+
+## Privacy
+
+The code is public, so nothing personal is stored in it. Your teams, watchlist, commute addresses, saved searches, API keys and calendar sign-ins are kept in the app's storage on each device and are sent only to the service they're for.
