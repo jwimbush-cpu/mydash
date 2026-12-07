@@ -13,16 +13,13 @@ jobs:
           (async () => {
             const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1200, height: 1000 } });
             const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type()==='error' && errs.push('console: '+m.text()));
-            for (const h of ['#calendar', '#home']) {
-              await p.goto('https://jwimbush-cpu.github.io/mydash/' + h); await p.waitForTimeout(5000);
-              console.log(h, JSON.stringify(await p.evaluate(() => ({
-                page: document.body.dataset.page,
-                tabs: [...document.querySelectorAll('.tabs a')].map(a => a.textContent).join(' | '),
-                buttons: document.querySelector('#calButtons')?.innerText,
-                visible: !!document.querySelector('#calButtons')?.offsetParent,
-                scripts: [...document.scripts].map(s => s.src).filter(Boolean),
-              }))));
+            p.on('response', r => r.status() >= 400 && errs.push(r.status() + ' ' + r.url()));
+            await p.goto('https://jwimbush-cpu.github.io/mydash/#calendar');
+            for (const t of [2, 6, 15]) {
+              await p.waitForTimeout(t === 2 ? 2000 : 4000 * (t === 6 ? 1 : 2));
+              console.log('t' + t, JSON.stringify(await p.evaluate(() => ({ buttons: document.querySelector('#calButtons')?.innerHTML, body: document.querySelector('#calBody')?.innerText?.slice(0, 80), types: [typeof loadCalendar, typeof renderCalendar, typeof dayStart, typeof settings] }))));
             }
+            console.log('manual', await p.evaluate(async () => { try { await loadCalendar(); return document.querySelector('#calButtons').innerText; } catch (e) { return 'ERR ' + e.stack; } }));
             const sw = await (await fetch('https://jwimbush-cpu.github.io/mydash/sw.js')).text();
             console.log('sw', sw.split('\n')[1]);
             console.log('errors', JSON.stringify(errs)); await b.close();
