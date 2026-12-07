@@ -112,7 +112,7 @@ function renderWeather(d) {
       <summary><span class="dn">${name}</span>
         <span class="ic">${wxIcon(day ? day.code : dl.weather_code[i])}<small>${night ? wxIcon(night.code, 0) : ""}</small></span>
         <span class="wx-desc">${dayLine(d, t, day, night, dl.weather_code[i])}</span>
-        <span class="hl"><b>${Math.round(dl.temperature_2m_max[i])}${T}</b> <span class="rng">${Math.round(dl.temperature_2m_min[i])}${T}</span></span>
+        <span class="hl"><b>${hiLo(dl, i).hi}${T}</b> <span class="rng">${hiLo(dl, i).lo}${T}</span></span>
         <span class="pp">${dl.precipitation_probability_max[i] ?? 0}%</span></summary>
       <div class="dn-panels">${["Day", "Night"].map((label, k) => dayPanel(label, k ? night : day, nwsPeriod(t, !k), T, W)).join("")}</div>
     </details>`;
@@ -126,7 +126,7 @@ function renderWeather(d) {
         <div><b>Wind</b><span class="wind-arrow" style="transform:rotate(${c.wind_direction_10m + 180}deg)">↑</span> ${compass(c.wind_direction_10m)} ${Math.round(c.wind_speed_10m)} ${W}</div>
         <div><b>Gusts</b>${Math.round(c.wind_gusts_10m)} ${W}</div>
         <div><b>Humidity</b>${c.relative_humidity_2m}%</div>
-        <div><b>High / low</b>${Math.round(dl.temperature_2m_max[0])}${T} / ${Math.round(dl.temperature_2m_min[0])}${T}</div>
+        <div><b>High / low</b>${hiLo(dl, 0).hi}${T} / ${hiLo(dl, 0).lo}${T}</div>
         <div><b>Rain chance</b>${dl.precipitation_probability_max[0] ?? 0}%</div>
         <div><b>UV index</b>${Math.round(dl.uv_index_max[0] ?? 0)}</div>
         <div><b>Sun</b>${fmtTime(dl.sunrise[0])} – ${fmtTime(dl.sunset[0])}</div>
@@ -186,6 +186,13 @@ function dayPanel(label, part, nws, T, W) {
   </div>`;
 }
 
+// A day's high and low. Where the National Weather Service has the day ("Tuesday") and the night after it
+// ("Tuesday Night"), use its numbers, so the row matches the Day and Night details. Otherwise use Open-Meteo.
+function hiLo(dl, i) {
+  const t = dl.time[i], day = nwsPeriod(t, true), night = nwsPeriod(t, false);
+  return { hi: Math.round(day ? day.temperature : dl.temperature_2m_max[i]), lo: Math.round(night ? night.temperature : dl.temperature_2m_min[i]) };
+}
+
 // National Weather Service day and night periods ("Monday", "Monday Night") with forecaster text. U.S. only.
 let lastNws = { key: "", periods: [] }, nwsPoints = {};
 const openDays = new Set();
@@ -202,6 +209,7 @@ async function loadNws() {
     lastNws = { key: pt + units, periods: f.properties.periods || [] };
   } catch { lastNws = { key: "", periods: [] }; } // the hourly-based summary still shows
   if (lastWeather) renderWeather(lastWeather);
+  if (typeof renderBrief === "function") renderBrief(); // the brief's high and low too
 }
 // Remember which day is open, so a refresh doesn't close it.
 document.addEventListener("toggle", (e) => {
@@ -700,7 +708,7 @@ function renderBrief() {
   const items = [];
   if (lastWeather) {
     const c = lastWeather.current, dl = lastWeather.daily;
-    items.push(`${wxIcon(c.weather_code, c.is_day)} <b>${Math.round(c.temperature_2m)}°</b> and ${wxText(c.weather_code).toLowerCase()} in ${esc(settings.place.city || settings.place.name)}. High ${Math.round(dl.temperature_2m_max[0])}°, low ${Math.round(dl.temperature_2m_min[0])}°, ${dl.precipitation_probability_max[0] ?? 0}% chance of rain.`);
+    items.push(`${wxIcon(c.weather_code, c.is_day)} <b>${Math.round(c.temperature_2m)}°</b> and ${wxText(c.weather_code).toLowerCase()} in ${esc(settings.place.city || settings.place.name)}. High ${hiLo(dl, 0).hi}°, low ${hiLo(dl, 0).lo}°, ${dl.precipitation_probability_max[0] ?? 0}% chance of rain.`);
   }
   const alerts = document.querySelectorAll("#wxAlerts summary");
   if (alerts.length) items.push(`⚠️ <b>${esc(alerts[0].textContent.replace("⚠️", "").trim())}</b>`);
