@@ -111,7 +111,7 @@ function renderWeather(d) {
     return `<details class="day" data-date="${t}"${openDays.has(t) ? " open" : ""}>
       <summary><span class="dn">${name}</span>
         <span class="ic">${wxIcon(day ? day.code : dl.weather_code[i])}<small>${night ? wxIcon(night.code, 0) : ""}</small></span>
-        <span class="wx-desc">${wxText(dl.weather_code[i])}${night && night.code !== day?.code ? ` <span class="rng">· night: ${wxText(night.code).toLowerCase()}</span>` : ""}</span>
+        <span class="wx-desc">${dayLine(d, t, day, night, dl.weather_code[i])}</span>
         <span class="hl"><b>${Math.round(dl.temperature_2m_max[i])}${T}</b> <span class="rng">${Math.round(dl.temperature_2m_min[i])}${T}</span></span>
         <span class="pp">${dl.precipitation_probability_max[i] ?? 0}%</span></summary>
       <div class="dn-panels">${["Day", "Night"].map((label, k) => dayPanel(label, k ? night : day, nwsPeriod(t, !k), T, W)).join("")}</div>
@@ -135,6 +135,17 @@ function renderWeather(d) {
     <div class="hourly" aria-label="Next 24 hours: temperature, rain chance, wind ${W}">${hours}</div>
     <div class="daily">${days}</div>
     <p class="fine">Tap a day for its day and night forecast. Forecast: Open-Meteo (NOAA and other national weather models)${lastNws.periods.length ? " and the National Weather Service" : ""}.</p>`;
+}
+
+// One line for the day: what the daytime looks like, plus overnight rain before 6 AM and the night if they differ.
+// (The daily code alone said "Heavy rain" for a day whose rain ended before sunrise.)
+function dayLine(d, t, day, night, fallback) {
+  if (!day) return wxText(fallback);
+  const early = wxPart(d, t, 0, 6);
+  let text = wxText(day.code);
+  if (early?.wetText && !day.wetText) text = `${wxText(early.code)} early, then ${text.toLowerCase()}`;
+  if (night && night.code !== day.code) text += ` <span class="rng">· night: ${wxText(night.code).toLowerCase()}</span>`;
+  return text;
 }
 
 // Day (6 AM-6 PM) or night (6 PM-6 AM) summary from the hourly forecast.
