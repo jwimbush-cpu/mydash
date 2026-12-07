@@ -312,9 +312,13 @@ async function buildLocal() {
         || /obituar|^legacy|maxpreps|nfhs network|realtor\.com|zillow|redfin|homes\.com/i.test(`${i.title} ${i.source} ${i.link}`)) return false;
       seen.add(k); return true;
     }).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
-    // A variety of outlets: at most 4 stories from any one of them.
+    // The area's own outlets (their feeds come with pictures) first, then up to 8 more found by search.
+    const outlets = entry.feeds?.length ? (await buildSection(`local ${place}`, { title: place, feeds: entry.feeds, maxAgeDays: 3 })).items : [];
+    const have = new Set(outlets.map((i) => i.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60)));
     const per = {};
-    out[place] = items.filter((i) => (per[i.source] = (per[i.source] || 0) + 1) <= 4).slice(0, 30);
+    for (const i of outlets) per[i.source] = (per[i.source] || 0) + 1;
+    const extra = items.filter((i) => !have.has(i.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60)) && (per[i.source] = (per[i.source] || 0) + 1) <= 4).slice(0, 8);
+    out[place] = [...outlets, ...extra].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).slice(0, 26);
     feedCounts.push(`local ${place}: ${out[place].length} from ${from}`);
   }));
   return out;
