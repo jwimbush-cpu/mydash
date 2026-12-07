@@ -9,7 +9,7 @@ A personal daily dashboard that installs as an app on Windows and Android. It sh
 
 The app opens on **Home**, an all-in-one view of every section. Each section is also its own page (tap the tabs or swipe on a phone), with an animated background themed to the page.
 - **New R&B and hip-hop releases** from music news sites.
-- **New single-family homes under $450k** in Tampa, FL (changeable in Settings, separate from the weather city): one-tap searches on Realtor.com and Zillow.
+- **New single-family homes under $450k** in Tampa, FL (changeable in Settings, separate from the weather city): one-tap searches on Realtor.com, Zillow and Redfin. You can paste your own Redfin saved-search link in Settings (stored only on your device).
 
 Everything is free and needs no accounts or API keys.
 

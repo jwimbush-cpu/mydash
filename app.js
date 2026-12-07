@@ -8,6 +8,7 @@ const DEFAULTS = {
   windUnit: "mph",
   homeMax: 450000,
   homeArea: "Tampa, FL", // home search area, separate from the weather location
+  redfinUrl: "", // optional saved-search link pasted by the user; stays on this device
   finnhubKey: "",
 };
 const STORE_KEY = "mydash.settings.v1";
@@ -345,10 +346,20 @@ function renderHomes() {
       land: { value: false }, apa: { value: false }, manu: { value: false }, apco: { value: false } } };
     links.push(["Zillow", `https://www.zillow.com/${clean.toLowerCase()}-${state.toLowerCase()}/?searchQueryState=${encodeURIComponent(JSON.stringify(zq))}`]);
   }
+  // Redfin: the user's own saved search if they pasted one, otherwise a built-in search
+  // for areas whose Redfin city id we know. Redfin search links need that id.
+  const REDFIN_CITIES = { "tampa,FL": "18142/FL/Tampa" };
+  const redfinCity = REDFIN_CITIES[`${(city || "").toLowerCase()},${state}`];
+  if (isRedfinUrl(settings.redfinUrl)) {
+    links.push(["Redfin (your saved search)", settings.redfinUrl]);
+  } else if (redfinCity) {
+    links.push(["Redfin", `https://www.redfin.com/city/${redfinCity}/filter/property-type=house,max-price=${Math.round(max / 1000)}k,sort=lo-days`]);
+  }
   $("#homeLinks").innerHTML = links.length
     ? links.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n} <span>open ↗</span></a>`).join("")
     : `<p class="muted">Set the home search area in Settings as "City, ST", for example Tampa, FL.</p>`;
 }
+const isRedfinUrl = (u) => /^https:\/\/(www\.)?redfin\.com\//i.test(u || "");
 // "Tampa, FL" or "Tampa, Florida" -> { city: "Tampa", state: "FL" }
 function parseArea(text = "") {
   const [city, st] = text.split(",").map((s) => s.trim());
@@ -370,6 +381,7 @@ function openSettings() {
   $("#windUnit").value = settings.windUnit;
   $("#homeMax").value = settings.homeMax;
   $("#homeArea").value = settings.homeArea;
+  $("#redfinUrl").value = settings.redfinUrl;
   $("#finnhubKey").value = settings.finnhubKey;
   $("#settings").showModal();
 }
@@ -419,6 +431,8 @@ function onSettingsClose() {
   settings.windUnit = $("#windUnit").value;
   settings.homeMax = Number($("#homeMax").value) || DEFAULTS.homeMax;
   settings.homeArea = $("#homeArea").value.trim() || DEFAULTS.homeArea;
+  const rf = $("#redfinUrl").value.trim();
+  settings.redfinUrl = isRedfinUrl(rf) ? rf : "";
   settings.finnhubKey = $("#finnhubKey").value.trim();
   saveSettings();
   loadWeather();
