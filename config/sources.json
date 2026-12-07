@@ -69,16 +69,20 @@
           "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories"
         },
         {
-          "name": "Investing.com",
-          "url": "https://www.investing.com/rss/news_25.rss"
-        },
-        {
           "name": "NPR Business",
           "url": "https://feeds.npr.org/1006/rss.xml"
         },
         {
           "name": "CBS MoneyWatch",
           "url": "https://www.cbsnews.com/latest/rss/moneywatch"
+        },
+        {
+          "name": "Fox Business",
+          "url": "https://moxie.foxbusiness.com/google-publisher/markets.xml"
+        },
+        {
+          "name": "Business Insider",
+          "url": "https://markets.businessinsider.com/rss/news"
         }
       ]
     },
