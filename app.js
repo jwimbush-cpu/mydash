@@ -285,6 +285,11 @@ async function loadFeed() {
 // News: a compact list on Home; on its own tab, a lead story and picture cards with a source filter.
 const hue = (t) => Math.round(([...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) * 137.508) % 360);
 const initials = (t) => String(t).split(/\s+/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
+// "Tampa, FL" -> ["tampa", "florida"]: words that mark a story as local to the home search area.
+function areaWords(area) {
+  const { city, state } = parseArea(area || "");
+  return [city, Object.keys(STATES).find((n) => STATES[n] === state) || "", city === "Tampa" ? "Tampa Bay" : ""].filter(Boolean).map((x) => x.toLowerCase());
+}
 function newsSummary(i) {
   let t = String(i.summary || "").replace(/\s+/g, " ").trim();
   if (t.toLowerCase().startsWith(i.title.toLowerCase())) t = t.slice(i.title.length).trim();
@@ -297,7 +302,7 @@ function newsItem(i, key, n) {
   return `<li class="story${n === 0 ? " lead" : ""}" data-src="${esc(i.source)}">
     <div class="pic" style="--h:${hue(i.source)}">${pic ? `<img src="${esc(safeUrl(pic))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>` : ""}<span>${esc(initials(i.source))}</span></div>
     <div class="txt">
-      <div class="meta"><span class="src" style="--h:${hue(i.source)}">${esc(i.source)}</span>${i.mine ? `<span class="mine">★ Your team</span>` : ""}${i.date ? `<span>${ago(i.date)}</span>` : ""}</div>
+      <div class="meta"><span class="src" style="--h:${hue(i.source)}">${esc(i.source)}</span>${i.mine ? `<span class="mine">${esc(i.mine)}</span>` : ""}${i.date ? `<span>${ago(i.date)}</span>` : ""}</div>
       <a class="ttl" href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener">${esc(i.title)}</a>
       ${sum ? `<p class="sum">${esc(sum)}</p>` : ""}
       ${key === "music" ? musicLinks(i) : ""}
@@ -307,14 +312,16 @@ function renderNews() {
   document.querySelectorAll(".news").forEach((el) => {
     const key = el.dataset.section, sec = feed?.sections?.[key];
     el.replaceChildren($("#newsTpl").content.cloneNode(true));
-    $("h2", el).textContent = sec?.title || { nfl: "NFL news", markets: "Market news", tech: "Tech news", world: "World news", us: "U.S. news", music: "New R&B and Hip-Hop" }[key];
+    $("h2", el).textContent = sec?.title || { nfl: "NFL news", realestate: "Real estate news", markets: "Market news", tech: "Tech news", world: "World news", us: "U.S. news", music: "New R&B and Hip-Hop" }[key];
     const ol = $("ol", el);
     if (!sec?.items?.length) { ol.innerHTML = `<li class="muted">No headlines yet.</li>`; return; }
     let items = sec.items;
-    if (key === "nfl") { // stories about your teams (from Settings) come first
-      const picks = list(settings.sportsTeams).map((x) => x.toLowerCase()).filter((x) => x.length > 3);
-      const mine = (i) => picks.some((p) => i.title.toLowerCase().includes(p));
-      items = [...items.filter(mine).map((i) => ({ ...i, mine: true })), ...items.filter((i) => !mine(i))];
+    // Stories about your teams (NFL) or your home search area (real estate) come first.
+    const picks = key === "nfl" ? list(settings.sportsTeams).map((x) => x.toLowerCase()).filter((x) => x.length > 3)
+      : key === "realestate" ? areaWords(settings.homeArea) : [];
+    if (picks.length) {
+      const mine = (i) => picks.some((p) => new RegExp(`\\b${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(`${i.title} ${i.summary || ""}`));
+      items = [...items.filter(mine).map((i) => ({ ...i, mine: key === "nfl" ? "★ Your team" : `★ ${parseArea(settings.homeArea).city || "Your area"}` })), ...items.filter((i) => !mine(i))];
     }
     ol.innerHTML = items.map((i, n) => newsItem(i, key, n)).join("");
     const sources = [...new Set(sec.items.map((i) => i.source))];
@@ -769,9 +776,10 @@ function onSettingsClose() {
 
 
 // ---------- Pages (one per tab) ----------
-const PAGES = ["home", "calendar", "weather", "commute", "markets", "sports", "gas", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
+const PAGES = ["home", "calendar", "weather", "commute", "markets", "sports", "gas", "news-tech", "news-world", "news-us", "news-music", "homes"];
 function showPage(id) {
   if (id === "radar") id = "weather"; // radar and wind now live on the Weather page
+  if (id === "news-markets") id = "markets"; // market news now lives on the Markets page
   if (!PAGES.includes(id)) id = "home"; // the all-in-one dashboard opens first
   document.body.dataset.page = id;
   document.querySelectorAll(".pages > section").forEach((s) => s.classList.toggle("current", id === "home" || s.id === id || s.dataset.pageOf === id));

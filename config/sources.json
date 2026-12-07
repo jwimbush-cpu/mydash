@@ -234,6 +234,44 @@
           "url": "https://www.nytimes.com/athletic/rss/nfl/"
         }
       ]
+    },
+    "realestate": {
+      "title": "Real estate news",
+      "maxAgeDays": 4,
+      "feeds": [
+        {
+          "name": "HousingWire",
+          "url": "https://www.housingwire.com/feed/"
+        },
+        {
+          "name": "Redfin News",
+          "url": "https://www.redfin.com/news/feed/"
+        },
+        {
+          "name": "Inman",
+          "url": "https://www.inman.com/feed/"
+        },
+        {
+          "name": "CNBC Real Estate",
+          "url": "https://www.cnbc.com/id/10000115/device/rss/rss.html"
+        },
+        {
+          "name": "Mortgage News Daily",
+          "url": "https://www.mortgagenewsdaily.com/rss/full"
+        },
+        {
+          "name": "Tampa Bay Times",
+          "url": "https://www.tampabay.com/arc/outboundfeeds/rss/category/news/real-estate/?outputType=xml"
+        },
+        {
+          "name": "Tampa Bay Business Journal",
+          "url": "https://feeds.bizjournals.com/bizj_tampabay"
+        },
+        {
+          "name": "Realtor.com News",
+          "url": "https://www.realtor.com/news/feed/"
+        }
+      ]
     }
   },
   "_itemsPerSection": "Headlines are taken in turn from each feed, so every source gets a share."
