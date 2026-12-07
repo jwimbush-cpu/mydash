@@ -281,9 +281,13 @@ async function buildLocal() {
         return { title, link: stripTags(tag(b, "link")), source, date: date ? new Date(date).toISOString() : null };
       }).filter((i) => {
         const k = i.title.toLowerCase().slice(0, 60);
-        if (!i.title || !/^https:/.test(i.link) || seen.has(k) || /obituar|legacy\.com|^legacy/i.test(`${i.title} ${i.source}`)) return false;
+        // Skip obituaries, home listings and school sports video pages; they crowd out the news.
+        if (!i.title || !/^https:/.test(i.link) || seen.has(k) || /obituar|^legacy|maxpreps|nfhs network|realtor\.com|zillow|redfin|homes\.com/i.test(`${i.title} ${i.source}`)) return false;
         seen.add(k); return true;
-      }).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).slice(0, 30);
+      }).sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+      // A variety of outlets: at most 4 stories from any one of them.
+      const per = {};
+      out[place] = out[place].filter((i) => (per[i.source] = (per[i.source] || 0) + 1) <= 4).slice(0, 30);
     } catch (e) { errors.push(`local ${place}: ${e.message}`); }
   }));
   return out;
