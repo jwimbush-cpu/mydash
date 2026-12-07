@@ -33,7 +33,7 @@
 
   <nav class="tabs" aria-label="Pages" role="tablist">
     <a href="#home" data-page="home">🏠 Home</a><a href="#calendar" data-page="calendar">📅 Today</a><a href="#weather" data-page="weather">⛅ Weather</a><a href="#commute" data-page="commute">🚗 Commute</a>
-    <a href="#markets" data-page="markets">📈 Markets</a><a href="#sports" data-page="sports">🏈 Sports</a><a href="#gas" data-page="gas">⛽ Gas</a><a href="#news-markets" data-page="news-markets">💹 Market news</a>
+    <a href="#markets" data-page="markets">📈 Markets</a><a href="#sports" data-page="sports">🏈 Sports</a><a href="#gas" data-page="gas">⛽ Gas</a>
     <a href="#news-tech" data-page="news-tech">💻 Tech</a><a href="#news-world" data-page="news-world">🌍 World</a>
     <a href="#news-us" data-page="news-us">🇺🇸 U.S.</a><a href="#news-music" data-page="news-music">🎵 Music</a>
     <a href="#homes" data-page="homes">🏡 Real estate</a>
@@ -125,7 +125,7 @@
       <p class="fine">Averages: U.S. Energy Information Administration, weekly, regular unleaded. Station prices: GasBuddy.</p>
     </section>
 
-    <section id="news-markets" class="card news" data-section="markets"></section>
+    <section id="news-markets" class="card news" data-section="markets" data-page-of="markets"></section>
     <section id="news-tech" class="card news" data-section="tech"></section>
     <section id="news-world" class="card news" data-section="world"></section>
     <section id="news-us" class="card news" data-section="us"></section>
@@ -137,6 +137,7 @@
       <div id="homeLinks" class="link-buttons"></div>
       <p class="fine">Listing sites don't offer a free feed, so these open the search on each site with your filters applied.</p>
     </section>
+    <section id="homes-news" class="card news" data-section="realestate" data-page-of="homes"></section>
   </main>
 
   <footer class="foot">

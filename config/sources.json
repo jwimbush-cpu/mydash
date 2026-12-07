@@ -69,16 +69,16 @@
           "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories"
         },
         {
-          "name": "Investing.com",
-          "url": "https://www.investing.com/rss/news_25.rss"
-        },
-        {
           "name": "NPR Business",
           "url": "https://feeds.npr.org/1006/rss.xml"
         },
         {
           "name": "CBS MoneyWatch",
           "url": "https://www.cbsnews.com/latest/rss/moneywatch"
+        },
+        {
+          "name": "Fox Business",
+          "url": "https://moxie.foxbusiness.com/google-publisher/markets.xml"
         }
       ]
     },
@@ -234,6 +234,57 @@
           "url": "https://www.nytimes.com/athletic/rss/nfl/"
         }
       ]
+    },
+    "realestate": {
+      "title": "Real estate news",
+      "maxAgeDays": 7,
+      "feeds": [
+        {
+          "name": "Bay News 9",
+          "url": "https://www.baynews9.com/services/contentfeed.fl%7Ctampa%7Cnews.landing.rss",
+          "filter": "real estate|housing|home ?(price|sale|buyer|owner|builder|value)s?|homebuyers?|homeowners|mortgage|condo|apartments?|\\brent(s|al|ers)?\\b|property tax|insurance rates|developer|redevelop|zoning|realtors?|affordable (homes|housing)",
+          "local": "Tampa Bay"
+        },
+        {
+          "name": "ABC Action News",
+          "url": "https://www.abcactionnews.com/news/local-news.rss",
+          "filter": "real estate|housing|home ?(price|sale|buyer|owner|builder|value)s?|homebuyers?|homeowners|mortgage|condo|apartments?|\\brent(s|al|ers)?\\b|property tax|insurance rates|developer|redevelop|zoning|realtors?|affordable (homes|housing)",
+          "local": "Tampa Bay"
+        },
+        {
+          "name": "St. Pete Catalyst",
+          "url": "https://stpetecatalyst.com/feed/",
+          "filter": "real estate|housing|home ?(price|sale|buyer|owner|builder|value)s?|homebuyers?|homeowners|mortgage|condo|apartments?|\\brent(s|al|ers)?\\b|property tax|insurance rates|developer|redevelop|zoning|realtors?|affordable (homes|housing)",
+          "local": "Tampa Bay"
+        },
+        {
+          "name": "FOX 13 Tampa Bay",
+          "url": "https://www.fox13news.com/rss/category/news",
+          "filter": "real estate|housing|home ?(price|sale|buyer|owner|builder|value)s?|homebuyers?|homeowners|mortgage|condo|apartments?|\\brent(s|al|ers)?\\b|property tax|insurance rates|developer|redevelop|zoning|realtors?|affordable (homes|housing)",
+          "local": "Tampa Bay"
+        },
+        {
+          "name": "HousingWire",
+          "url": "https://www.housingwire.com/feed/"
+        },
+        {
+          "name": "Redfin News",
+          "url": "https://www.redfin.com/news/feed/"
+        },
+        {
+          "name": "CNBC Real Estate",
+          "url": "https://www.cnbc.com/id/10000115/device/rss/rss.html"
+        },
+        {
+          "name": "Mortgage News Daily",
+          "url": "https://www.mortgagenewsdaily.com/rss/full"
+        },
+        {
+          "name": "Realtor.com News",
+          "url": "https://www.realtor.com/news/feed/"
+        }
+      ],
+      "_note": "Local Tampa Bay outlets are general news, so a per-feed filter keeps only housing stories, and \"local\" tags them in the app. Other stories that mention your home search area are tagged too. Local stories come first."
     }
   },
   "_itemsPerSection": "Headlines are taken in turn from each feed, so every source gets a share."
