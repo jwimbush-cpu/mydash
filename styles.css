@@ -138,6 +138,16 @@ dialog h3.sub { margin: .4rem 0 0; }
 dialog label.check { display: flex; flex-direction: row; align-items: center; gap: .5rem; color: var(--text); }
 dialog label.check input { width: auto; }
 
+/* Calendar */
+.cal-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+.events, .todos { list-style: none; margin: 0; padding: 0; }
+.events li { display: flex; gap: .7rem; padding: .4rem 0; border-top: 1px solid var(--line); }
+.events li:first-child { border-top: 0; }
+.events .t { width: 4.6rem; flex: none; color: var(--muted); font-variant-numeric: tabular-nums; font-size: .88rem; }
+.events a { text-decoration: none; font-weight: 550; }
+.todos li { padding: .3rem 0; }
+.events .meta, .todos .meta { color: var(--muted); font-size: .76rem; }
+
 /* Sports */
 .games { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .game { background: color-mix(in srgb, var(--card-2) 80%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .65rem; }
@@ -261,6 +271,12 @@ body[data-page="radar"] #bg .fx2 { display: block; left: 50%; top: 55%; width: 1
   background: conic-gradient(from 0deg, rgb(74 222 128 / .45), rgb(74 222 128 / .08) 40deg, transparent 70deg); animation: spin 5s linear infinite; }
 body[data-page="radar"] #bg .fx3 { display: block; width: 14px; height: 14px; border-radius: 50%; left: 62%; top: 38%; background: #4ade80;
   box-shadow: 0 0 18px 6px rgb(74 222 128 / .7), 22vw 25vh 0 -2px #4ade80, -30vw 12vh 0 -3px #4ade80; animation: blip 5s ease-out infinite; }
+
+/* Today: soft sunrise with floating calendar squares. */
+body[data-page="calendar"] #bg { background: linear-gradient(160deg, #1e3a8a 0%, #7c3aed 50%, #f472b6 100%); }
+body[data-page="calendar"] #bg .fx1 { display: block; inset: 0; opacity: .25;
+  background: linear-gradient(rgb(255 255 255 / .5) 2px, transparent 2px) 0 0 / 90px 90px, linear-gradient(90deg, rgb(255 255 255 / .5) 2px, transparent 2px) 0 0 / 90px 90px; animation: grid-move 9s linear infinite; }
+body[data-page="calendar"] #bg .fx2 { display: block; right: -10vmax; top: -10vmax; width: 45vmax; height: 45vmax; border-radius: 50%; background: radial-gradient(circle, #fde68a, rgb(251 191 36 / .4) 50%, transparent 70%); animation: pulse 7s ease-in-out infinite; }
 
 /* Commute: night highway with moving lane lines and light trails. */
 body[data-page="commute"] #bg { background: linear-gradient(180deg, #0b1026 0%, #1e1b4b 45%, #111827 100%); }

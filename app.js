@@ -20,6 +20,8 @@ const DEFAULTS = {
   eiaKey: "",        // free EIA key for gas price averages
   alertsOn: false,   // notifications for severe weather and big market moves
   alertMove: 3,      // percent move that triggers a market alert
+  googleClientId: "", // your own Google OAuth client ID (not a secret, but kept on the device)
+  msClientId: "",     // your own Microsoft app registration ID
   finnhubKey: "",
 };
 const STORE_KEY = "mydash.settings.v1";
@@ -588,7 +590,7 @@ function renderBrief() {
   $("#briefList").innerHTML = items.map((x) => `<li>${x}</li>`).join("") || `<li class="muted">Loading…</li>`;
   const q = feed?.quote;
   const bq = $("#quote");
-  if (q) { bq.hidden = false; bq.innerHTML = `“${esc(q.text)}” <cite>— ${esc(q.author)}</cite> <a class="fine" href="https://zenquotes.io/" target="_blank" rel="noopener">Quote by ZenQuotes</a>`; }
+  if (q) { bq.hidden = false; bq.innerHTML = `“${esc(q.text)}” <cite>— ${esc(q.author)}</cite>${q.source === "ZenQuotes" ? ` <a class="fine" href="https://zenquotes.io/" target="_blank" rel="noopener">Quote by ZenQuotes</a>` : ""}`; }
 }
 
 
@@ -645,7 +647,7 @@ function openSettings() {
   $("#redfinUrl").value = settings.redfinUrl;
   $("#commuteFrom").value = settings.commuteFrom;
   $("#commuteTo").value = settings.commuteTo;
-  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey"]) $("#" + k).value = settings[k];
+  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey", "googleClientId", "msClientId"]) $("#" + k).value = settings[k];
   $("#alertsOn").checked = settings.alertsOn;
   $("#alertMove").value = settings.alertMove;
   $("#finnhubKey").value = settings.finnhubKey;
@@ -701,7 +703,7 @@ function onSettingsClose() {
   settings.redfinUrl = isRedfinUrl(rf) ? rf : "";
   settings.commuteFrom = $("#commuteFrom").value.trim() || DEFAULTS.commuteFrom;
   settings.commuteTo = $("#commuteTo").value.trim();
-  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey"]) settings[k] = $("#" + k).value.trim();
+  for (const k of ["sportsTeams", "watchStocks", "watchCrypto", "eiaKey", "googleClientId", "msClientId"]) settings[k] = $("#" + k).value.trim();
   settings.alertMove = Number($("#alertMove").value) || DEFAULTS.alertMove;
   settings.alertsOn = $("#alertsOn").checked;
   if (settings.alertsOn && "Notification" in window && Notification.permission === "default") {
@@ -724,7 +726,7 @@ function onSettingsClose() {
 
 
 // ---------- Pages (one per tab) ----------
-const PAGES = ["home", "weather", "radar", "commute", "markets", "sports", "gas", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
+const PAGES = ["home", "calendar", "weather", "radar", "commute", "markets", "sports", "gas", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
 function showPage(id) {
   if (!PAGES.includes(id)) id = "home"; // the all-in-one dashboard opens first
   document.body.dataset.page = id;
