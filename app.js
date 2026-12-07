@@ -5,6 +5,7 @@
 const DEFAULTS = {
   place: { name: "Arlington, VA", lat: 38.8816, lon: -77.091, city: "Arlington", state: "VA", country: "US" },
   tempUnit: "fahrenheit",
+  theme: "auto",     // look: "auto" (match the device), "light" or "dark"
   windUnit: "mph",
   homeMax: 450000,
   wxPlace: null,     // the place the Weather card shows, when it isn't your app location
@@ -253,7 +254,7 @@ function initMap() {
     map = L.map("radarMap", { zoomControl: true, attributionControl: true }).setView([lat, lon], 7);
     // Esri's plain gray canvas (light or dark to match the device) with its city and road labels in a
     // separate layer drawn ABOVE the radar, so names stay readable through the rain colors. No key needed.
-    const dark = matchMedia("(prefers-color-scheme: dark)").matches ? "Dark" : "Light";
+    const dark = document.documentElement.dataset.theme === "light" ? "Light" : "Dark";
     const esri = (name) => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${dark}_Gray_${name}/MapServer/tile/{z}/{y}/{x}`;
     const attribution = 'Map &copy; <a href="https://www.esri.com/">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors';
     L.tileLayer(esri("Base"), { maxZoom: 12, attribution }).addTo(map);
@@ -707,6 +708,7 @@ async function renderStocks() {
     });
   }
   list.classList.remove("loading");
+  renderTiles();
   list.innerHTML = quotes.length ? quotes.map((q) => quoteHtml(q)).join("") : `<p class="muted">Stock prices appear after the first scheduled update.</p>`;
   const open = marketOpen();
   const t = quotes.filter((q) => q.time).map((q) => q.time).sort().pop();
@@ -726,7 +728,7 @@ async function loadBitcoin() {
   try {
     const d = await getJSON("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true");
     const b = d.bitcoin, pct = b.usd_24h_change;
-    lastBtc = { pct };
+    lastBtc = { pct, usd: b.usd };
     const change = b.usd - b.usd / (1 + pct / 100);
     box.innerHTML = quoteHtml({ symbol: "BTC", name: "Bitcoin · 24 h change", price: b.usd, change, changePct: pct, spark: feed?.bitcoin?.spark, time: b.last_updated_at * 1000, source: "CoinGecko", yahoo: "BTC-USD" }, true);
     $("#mktUpdated").textContent = `BTC ${fmtTime(b.last_updated_at * 1000)}`;
@@ -735,6 +737,44 @@ async function loadBitcoin() {
     else box.innerHTML = `<p class="error">Couldn't load the bitcoin price.</p>`;
   }
   box.classList.remove("loading");
+  renderTiles();
+}
+
+// ---------- Home tiles: small at-a-glance numbers ----------
+let lastGas = null; // { price, change } of the U.S. weekly average, when there's an EIA key
+function setTile(id, value, sub, cls = "") {
+  const t = $("#" + id);
+  if (!t) return;
+  const v = t.querySelector(".tile-v");
+  v.textContent = value; v.classList.remove("skel");
+  const s = t.querySelector(".tile-s");
+  s.textContent = sub; s.className = "tile-s " + cls;
+}
+const pctText = (p) => (p >= 0 ? "▲ " : "▼ ") + Math.abs(p).toFixed(2) + "%";
+function renderTiles() {
+  const btc = lastBtc?.usd ? { price: lastBtc.usd, pct: lastBtc.pct } : feed?.bitcoin ? { price: feed.bitcoin.price, pct: feed.bitcoin.changePct } : null;
+  if (btc) setTile("tileBtc", fmtMoney(btc.price, 0), pctText(btc.pct) + " today", btc.pct >= 0 ? "up" : "down");
+  else if (feed) setTile("tileBtc", "–", "Price unavailable");
+  const q = (feed?.stocks || []).find((x) => x.symbol === "VTI") || (feed?.stocks || []).find((x) => !x.index);
+  if (q) {
+    $("#tileStock .tile-k").textContent = "📈 " + (q.label || q.symbol);
+    setTile("tileStock", fmtPx(q, q.price), pctText(q.changePct), q.changePct >= 0 ? "up" : "down");
+  } else if (feed) setTile("tileStock", "–", "After the next update");
+  if (lastGas) setTile("tileGas", "$" + lastGas.price.toFixed(2), `U.S. avg · ${lastGas.change >= 0 ? "+" : ""}${lastGas.change.toFixed(2)} wk`, lastGas.change > 0 ? "down" : "up");
+  else setTile("tileGas", "Near you", "Stations and prices ›");
+  const games = feed?.sports || [];
+  if (feed) {
+    const picks = list(settings.sportsTeams).map((x) => x.toLowerCase());
+    const rank = (g) => (picks.length && g.teams.some((t) => myTeam(t, picks)) ? 0 : 4) + (g.league === "NFL" ? 0 : 2) + (g.state === "in" ? 0 : 1); // your teams, then NFL, then live
+    const g = games.slice().sort((a, b) => rank(a) - rank(b) || Math.abs(Date.parse(a.date) - Date.now()) - Math.abs(Date.parse(b.date) - Date.now()))[0];
+    if (!g) setTile("tileScore", "–", "No games right now");
+    else {
+      const a = g.teams.find((t) => t.homeAway === "away") || g.teams[0], b = g.teams.find((t) => t !== a) || g.teams[1], abbr = (t) => t.abbr || t.name;
+      const score = g.state === "pre" ? `${abbr(a)} @ ${abbr(b)}` : `${abbr(a)} ${a.score ?? ""} – ${b.score ?? ""} ${abbr(b)}`;
+      const when = g.state === "in" ? "Live" : g.state === "post" ? "Final" : new Date(g.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+      setTile("tileScore", score, `${g.league} · ${when}`, g.state === "in" ? "down" : "");
+    }
+  }
 }
 
 // ---------- Homes ----------
@@ -883,6 +923,7 @@ function myTeam(t, picks) {
 function renderSports() {
   const body = $("#sportsBody");
   body.classList.remove("loading");
+  renderTiles();
   const games = feed?.sports || [];
   const picks = list(settings.sportsTeams).map((x) => x.toLowerCase());
   if (!games.length) { body.innerHTML = `<p class="muted">Scores appear after the next scheduled update.</p>`; return; }
@@ -982,6 +1023,9 @@ async function loadGas() {
       const ch = prev ? now.value - prev.value : 0;
       return `<tr><td>${esc(label)}</td><td class="px">$${Number(now.value).toFixed(2)}</td><td class="${ch > 0 ? "down" : "up"}">${prev ? (ch >= 0 ? "+" : "") + ch.toFixed(2) : ""}</td></tr>`;
     }).join("")}</table>`;
+    const us = rows.filter((r) => r.duoarea === "NUS");
+    lastGas = us[0] ? { price: Number(us[0].value), change: us[1] ? us[0].value - us[1].value : 0 } : null;
+    renderTiles();
     $("#gasNote").textContent = rows[0] ? `Week of ${new Date(rows[0].period + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" })}` : "";
   } catch (e) { body.innerHTML = `<p class="error">Couldn't load gas averages (${esc(e.message)}). Check the EIA key in Settings.</p>`; }
 }
@@ -1212,6 +1256,7 @@ function openSettings() {
   $("#placeSearch").value = "";
   $("#placeResults").innerHTML = "";
   $("#tempUnit").value = settings.tempUnit;
+  $("#theme").value = settings.theme || "auto";
   $("#windUnit").value = settings.windUnit;
   $("#homeMax").value = settings.homeMax;
   $("#homeArea").value = settings.homeArea;
@@ -1345,6 +1390,8 @@ async function onSettingsClose() {
     if (!settings.wxPlaces.some((x) => samePlace(x, pendingPlace))) settings.wxPlaces.push(pendingPlace);
   }
   settings.tempUnit = $("#tempUnit").value;
+  settings.theme = $("#theme").value;
+  window.applyTheme?.(settings.theme);
   settings.windUnit = $("#windUnit").value;
   settings.homeMax = Number($("#homeMax").value) || DEFAULTS.homeMax;
   settings.homeArea = $("#homeArea").value.trim() || DEFAULTS.homeArea;
@@ -1389,21 +1436,41 @@ function showPage(id) {
     const on = a.dataset.page === id;
     a.classList.toggle("active", on);
     a.setAttribute("aria-selected", on);
-    if (on) a.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+    if (on && !document.body.classList.contains("more-open")) a.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   });
+  // Phone bottom bar: light up the page, or "More" for pages that live in the More list.
+  let inBar = false;
+  document.querySelectorAll("#bottomBar a").forEach((a) => { const on = a.dataset.page === id; inBar ||= on; a.classList.toggle("active", on); a.toggleAttribute("aria-current", on); });
+  $("#moreBtn")?.classList.toggle("active", !inBar);
+  setMore(false);
   window.scrollTo(0, 0);
   if ((id === "weather" || id === "home") && map) setTimeout(() => map.invalidateSize(), 50); // the map was hidden, so re-measure it
   if (id === "gas") loadStations(); // looked up only when the Gas tab is open (results are kept for 30 minutes)
   // Moving between Home (your location) and Weather (its chosen place) reloads the card if they differ.
   if (wxShown && !samePlace(wxShown, wxPlace())) { loadWeather(); initMap(); loadRadar(); if (!$("#windMap").hidden) switchMap("wind"); }
 }
+// Opens or closes the phone's "More" list of pages.
+function setMore(open) {
+  document.body.classList.toggle("more-open", open);
+  $("#moreBtn")?.setAttribute("aria-expanded", open);
+}
+// Changing pages crossfades where the browser supports it (and motion isn't turned down).
+const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
+function goToPage(id) {
+  if (document.startViewTransition && !calmMotion.matches && !document.hidden) document.startViewTransition(() => showPage(id));
+  else showPage(id);
+}
 function initPages() {
-  addEventListener("hashchange", () => showPage(location.hash.slice(1)));
+  if (document.startViewTransition) document.documentElement.classList.add("vt");
+  addEventListener("hashchange", () => goToPage(location.hash.slice(1)));
+  $("#moreBtn").addEventListener("click", () => setMore(!document.body.classList.contains("more-open")));
+  document.addEventListener("click", (e) => { if (document.body.classList.contains("more-open") && (e.target.closest("#pageTabs a") || !e.target.closest("#pageTabs, #moreBtn"))) setMore(false); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") setMore(false); });
   showPage(location.hash.slice(1));
   // Swipe left or right to change pages on a phone (not on the map, which uses swipes to pan).
   let x0 = null, y0 = 0;
   document.addEventListener("touchstart", (e) => {
-    x0 = e.target.closest(".map, .station-map, .hourly, .tabs, input, dialog") ? null : e.touches[0].clientX; y0 = e.touches[0].clientY;
+    x0 = e.target.closest(".map, .station-map, .hourly, .tabs, .bottom-bar, input, dialog") ? null : e.touches[0].clientX; y0 = e.touches[0].clientY;
   }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (x0 == null) return;

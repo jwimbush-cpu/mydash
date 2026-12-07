@@ -15,6 +15,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="styles.css">
+  <script src="theme.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -27,17 +28,26 @@
     </div>
     <div class="actions">
       <button id="installBtn" class="btn" hidden>Install app</button>
-      <button id="refreshBtn" class="btn" title="Refresh everything">Refresh</button>
-      <button id="settingsBtn" class="btn" title="Settings">Settings</button>
+      <button id="refreshBtn" class="btn icon-btn" title="Refresh everything" aria-label="Refresh"><span aria-hidden="true">↻</span><span class="lbl">Refresh</span></button>
+      <button id="settingsBtn" class="btn icon-btn" title="Settings" aria-label="Settings"><span aria-hidden="true">⚙</span><span class="lbl">Settings</span></button>
     </div>
   </header>
 
-  <nav class="tabs" aria-label="Pages" role="tablist">
+  <nav id="pageTabs" class="tabs" aria-label="Pages" role="tablist">
     <a href="#home" data-page="home">🏠 Home</a><a href="#calendar" data-page="calendar">📅 Today</a><a href="#weather" data-page="weather">⛅ Weather</a><a href="#commute" data-page="commute">🚗 Commute</a>
     <a href="#markets" data-page="markets">📈 Markets</a><a href="#sports" data-page="sports">🏈 Sports</a><a href="#gas" data-page="gas">⛽ Gas</a><a href="#news-local" data-page="news-local">📍 Local</a>
     <a href="#news-tech" data-page="news-tech">💻 Tech</a><a href="#news-world" data-page="news-world">🌍 World</a>
     <a href="#news-us" data-page="news-us">🇺🇸 U.S.</a><a href="#news-music" data-page="news-music">🎵 Music</a>
     <a href="#homes" data-page="homes">🏡 Real estate</a>
+  </nav>
+
+  <!-- Phone: a bottom tab bar for the main pages; "More" opens the full list of pages. -->
+  <nav id="bottomBar" class="bottom-bar" aria-label="Main pages">
+    <a href="#home" data-page="home"><span aria-hidden="true">🏠</span>Home</a>
+    <a href="#weather" data-page="weather"><span aria-hidden="true">⛅</span>Weather</a>
+    <a href="#markets" data-page="markets"><span aria-hidden="true">📈</span>Markets</a>
+    <a href="#sports" data-page="sports"><span aria-hidden="true">🏈</span>Sports</a>
+    <button id="moreBtn" type="button" aria-expanded="false" aria-controls="pageTabs"><span aria-hidden="true">☰</span>More</button>
   </nav>
 
   <!-- Animated background, themed to the page being shown -->
@@ -51,6 +61,14 @@
       <div class="card-head"><h2 id="briefHello">Good morning</h2><span id="briefDate" class="stamp"></span></div>
       <ul id="briefList" class="brief-list"><li class="muted">Putting your brief together…</li></ul>
       <blockquote id="quote" class="quote-day" hidden></blockquote>
+    </section>
+
+    <!-- Home only: small at-a-glance tiles. Each opens its page. -->
+    <section id="tiles" class="tiles home-only" aria-label="At a glance">
+      <a id="tileBtc" class="tile" href="#markets"><span class="tile-k">₿ Bitcoin</span><b class="tile-v skel"></b><span class="tile-s"></span></a>
+      <a id="tileStock" class="tile" href="#markets"><span class="tile-k">📈 VTI</span><b class="tile-v skel"></b><span class="tile-s"></span></a>
+      <a id="tileGas" class="tile" href="#gas"><span class="tile-k">⛽ Gas</span><b class="tile-v skel"></b><span class="tile-s"></span></a>
+      <a id="tileScore" class="tile" href="#sports"><span class="tile-k">🏈 Scores</span><b class="tile-v skel"></b><span class="tile-s"></span></a>
     </section>
 
     <section id="calendar" class="card">
@@ -180,6 +198,9 @@
       <div class="row">
         <label>Temperature
           <select id="tempUnit"><option value="fahrenheit">°F</option><option value="celsius">°C</option></select>
+        </label>
+        <label>Look
+          <select id="theme"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select>
         </label>
         <label>Wind
           <select id="windUnit"><option value="mph">mph</option><option value="kmh">km/h</option><option value="kn">knots</option></select>
