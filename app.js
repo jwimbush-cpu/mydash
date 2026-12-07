@@ -78,10 +78,13 @@ const wxIcon = (c, day = 1) => { const w = WX[c] || ["", "❔"]; return (!day &&
 // ---------- Weather ----------
 // The Weather card can show a different place (its place buttons) without changing the app's
 // location from Settings, which the brief, alerts, gas stations and local news keep using.
-const wxPlace = () => (settings.wxPlace && settings.wxPlace.lat != null ? settings.wxPlace : settings.place);
+// Only the Weather tab follows the place buttons; Home always shows your Settings location.
+const wxPlace = () => (document.body.dataset.page === "weather" && settings.wxPlace && settings.wxPlace.lat != null ? settings.wxPlace : settings.place);
+let wxShown = null; // the place the weather card last loaded, to reload when switching between Home and Weather
 const wxIsHome = () => samePlace(wxPlace(), settings.place);
 async function loadWeather() {
-  const { lat, lon, name } = wxPlace();
+  wxShown = wxPlace();
+  const { lat, lon, name } = wxShown;
   $("#wxPlace").textContent = `· ${name}`;
   const p = new URLSearchParams({
     latitude: lat, longitude: lon, timezone: "auto", forecast_days: 7,
@@ -1222,7 +1225,15 @@ function openSettings() {
   $("#settings").showModal();
 }
 // ---------- Weather places: tap to switch, add or remove (saved on this device) ----------
-const samePlace = (a, b) => a && b && Math.abs(a.lat - b.lat) < 0.01 && Math.abs(a.lon - b.lon) < 0.01;
+// Same place: the same name ("Arlington, VA"), or within a few miles. A city picked in Settings can
+// have slightly different coordinates than the same city in the list, so names count too.
+const placeKey = (x) => String(x?.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const samePlace = (a, b) => !!(a && b) && ((placeKey(a) && placeKey(a) === placeKey(b)) || (Math.abs(a.lat - b.lat) < 0.05 && Math.abs(a.lon - b.lon) < 0.05));
+function dedupeWxPlaces() {
+  const out = [];
+  for (const x of Array.isArray(settings.wxPlaces) ? settings.wxPlaces : []) if (x && x.lat != null && !out.some((y) => samePlace(x, y))) out.push(x);
+  settings.wxPlaces = out;
+}
 function wxPlaceList() {
   const list = Array.isArray(settings.wxPlaces) ? settings.wxPlaces.slice() : [];
   if (!list.some((x) => samePlace(x, settings.place))) list.unshift(settings.place);
@@ -1383,6 +1394,8 @@ function showPage(id) {
   window.scrollTo(0, 0);
   if ((id === "weather" || id === "home") && map) setTimeout(() => map.invalidateSize(), 50); // the map was hidden, so re-measure it
   if (id === "gas") loadStations(); // looked up only when the Gas tab is open (results are kept for 30 minutes)
+  // Moving between Home (your location) and Weather (its chosen place) reloads the card if they differ.
+  if (wxShown && !samePlace(wxShown, wxPlace())) { loadWeather(); initMap(); loadRadar(); if (!$("#windMap").hidden) switchMap("wind"); }
 }
 function initPages() {
   addEventListener("hashchange", () => showPage(location.hash.slice(1)));
@@ -1469,6 +1482,7 @@ function initShell() {
 }
 
 if (!Array.isArray(settings.wxPlaces)) settings.wxPlaces = DEFAULTS.wxPlaces.slice();
+dedupeWxPlaces();
 initShell();
 initPages();
 renderWxPlaces();

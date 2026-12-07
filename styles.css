@@ -505,3 +505,4 @@ body[data-page="news-local"] #bg .fx3 { display: block; left: 62vw; top: 30vh; w
 .wx-places .wx-add { flex-basis: 100%; }
 .wx-places .wx-add input { width: min(100%, 360px); }
 .wx-places .results button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: .3rem 0; text-align: left; }
+body:not([data-page="weather"]) #wxPlaces { display: none; } /* place buttons only on the Weather tab */
