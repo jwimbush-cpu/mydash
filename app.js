@@ -114,7 +114,7 @@ function renderWeather(d) {
         <span class="wx-desc">${dayLine(d, t, day, night, dl.weather_code[i])}</span>
         <span class="hl"><b>${hiLo(dl, i).hi}${T}</b> <span class="rng">${hiLo(dl, i).lo}${T}</span></span>
         <span class="pp">${dl.precipitation_probability_max[i] ?? 0}%</span></summary>
-      <div class="dn-panels">${["Day", "Night"].map((label, k) => dayPanel(label, k ? night : day, nwsPeriod(t, !k), T, W)).join("")}</div>
+      <div class="dn-panels">${["Day", "Night"].map((label, k) => dayPanel(label, k ? night : day, nwsPeriod(t, !k), T, W, k ? hiLo(dl, i).lo : hiLo(dl, i).hi)).join("")}</div>
     </details>`;
   }).join("");
   $("#wxBody").innerHTML = `
@@ -174,10 +174,9 @@ function wxPart(d, date, from, to) {
     wetText: spans.map(([a, b]) => `${wxText(h.weather_code[a]).toLowerCase()} ${hr(a)}–${new Date(new Date(h.time[b]).getTime() + 36e5).toLocaleTimeString([], { hour: "numeric" })}`).join(", "),
   };
 }
-function dayPanel(label, part, nws, T, W) {
+function dayPanel(label, part, nws, T, W, deg) { // deg: the same high or low the day's row shows
   if (!part && !nws) return "";
   const icon = part ? wxIcon(part.code, label === "Day") : "";
-  const deg = nws ? nws.temperature : label === "Day" ? part.hi : part.lo; // the forecaster's number when there is one
   const temp = `${label === "Day" ? "High" : "Low"} ${Math.round(deg)}${T}`;
   return `<div class="dn-panel ${label.toLowerCase()}">
     <div class="dn-head">${icon} <b>${nws ? esc(nws.name) : label}</b> <span>${temp}</span></div>
