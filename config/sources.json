@@ -24,8 +24,8 @@
   "minPictureShare": 0.6,
   "_localNews": "Local news built on the server for these public default places only. Places added in the app's Settings stay on the device, and the app looks those up itself.",
   "localNews": { "places": [
-    { "name": "Arlington, VA", "query": "\"Arlington, VA\" OR \"Arlington County\" OR \"Arlington, Virginia\" OR ARLnow" },
-    { "name": "Tampa, FL", "query": "\"Tampa, FL\" OR \"Tampa, Florida\" OR \"Hillsborough County, Florida\" OR \"Hillsborough County, FL\" OR \"City of Tampa\" OR \"Tampa City Council\" -Buccaneers -Bucs -Lightning -Rays" }
+    { "name": "Arlington, VA", "match": "Arlington|ARLnow", "query": "\"Arlington, VA\" OR \"Arlington County\" OR \"Arlington, Virginia\" OR ARLnow" },
+    { "name": "Tampa, FL", "match": "Tampa|Hillsborough", "query": "\"Tampa, FL\" OR \"Tampa, Florida\" OR \"Hillsborough County, Florida\" OR \"Hillsborough County, FL\" OR \"City of Tampa\" OR \"Tampa City Council\" -Buccaneers -Bucs -Lightning -Rays" }
   ] },
   "_futures": "Shown on the Markets tab when the U.S. stock market is closed.",
   "futures": [

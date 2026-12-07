@@ -298,10 +298,11 @@ async function buildLocal() {
       items = parseBing(await get(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&qft=interval%3d%227%22&form=PTFTNR&format=rss&setlang=en-US&cc=US`));
       from = "bing";
     } catch (e) { errors.push(`local ${place} (Bing): ${e.message}`); }
-    if (items.length < 8) {
-      try { items = items.concat(parseGoogleNews(await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q + " when:3d")}&hl=en-US&gl=US&ceid=US:en`))); from += "+google"; }
-      catch (e) { errors.push(`local ${place} (Google News): ${e.message}`); }
-    }
+    try { items = items.concat(parseGoogleNews(await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q + " when:3d")}&hl=en-US&gl=US&ceid=US:en`))); from += "+google"; }
+    catch (e) { errors.push(`local ${place} (Google News): ${e.message}`); }
+    // Only stories that name the place (Bing is looser with the search words than Google).
+    const must = new RegExp(entry.match || city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    items = items.filter((i) => must.test(`${i.title} ${i.summary || ""}`));
     const seen = new Set();
     const maxAge = 4 * 864e5;
     items = items.filter((i) => {
@@ -434,6 +435,8 @@ const localItems = Object.values(local).flat();
 const pageImages = await addPageImages([...sectionEntries.flatMap(([, s]) => s.items), ...localItems]);
 // Local stories still without a picture get Bing's thumbnail of the story.
 for (const i of localItems) { if (!i.image && i.thumb && (await imageWorks(i.thumb))) i.image = i.thumb; delete i.thumb; }
+// Lead each place's list with its newest story that has a picture.
+for (const list of Object.values(local)) { const k = list.findIndex((i) => i.image); if (k > 0) list.unshift(...list.splice(k, 1)); }
 const pictureCoverage = checkPictures([...sectionEntries.map(([k, s]) => [k, s.items]), ...Object.entries(local).map(([k, v]) => ["local " + k, v])]);
 if (sectionEntries.find(([k]) => k === "music")) await addPreviews(sectionEntries.find(([k]) => k === "music")[1].items);
 
