@@ -88,6 +88,7 @@ async function buildSection(key, sec) {
     if (r.status !== "fulfilled") { errors.push(`${key}: ${sec.feeds[i].name} (${r.reason?.message || r.reason})`); return; }
     let items = r.value.filter((it) => !it.date || Date.now() - Date.parse(it.date) < maxAge);
     if (filter) items = items.filter((it) => filter.test(`${it.title} ${it.summary}`));
+    if (sec.feeds[i].local) items = items.map((it) => ({ ...it, local: sec.feeds[i].local }));
     if (sec.feeds[i].filter) { const f = new RegExp(sec.feeds[i].filter, "i"); items = items.filter((it) => f.test(`${it.title} ${it.summary}`)); } // general local news: keep only matching stories
     items.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
     items = items.filter((it) => {

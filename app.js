@@ -320,8 +320,8 @@ function renderNews() {
     const picks = key === "nfl" ? list(settings.sportsTeams).map((x) => x.toLowerCase()).filter((x) => x.length > 3)
       : key === "realestate" ? areaWords(settings.homeArea) : [];
     if (picks.length) {
-      const mine = (i) => picks.some((p) => new RegExp(`\\b${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(`${i.title} ${i.summary || ""}`));
-      items = [...items.filter(mine).map((i) => ({ ...i, mine: key === "nfl" ? "★ Your team" : `★ ${parseArea(settings.homeArea).city || "Your area"}` })), ...items.filter((i) => !mine(i))];
+      const mine = (i) => (key === "realestate" && i.local) || picks.some((p) => new RegExp(`\\b${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(`${i.title} ${i.summary || ""}`));
+      items = [...items.filter(mine).map((i) => ({ ...i, mine: key === "nfl" ? "★ Your team" : `★ ${i.local || parseArea(settings.homeArea).city || "Your area"}` })), ...items.filter((i) => !mine(i))];
     }
     ol.innerHTML = items.map((i, n) => newsItem(i, key, n)).join("");
     const sources = [...new Set(sec.items.map((i) => i.source))];
