@@ -1,0 +1,31 @@
+name: Temporary live check
+on:
+  push:
+    branches: [claude/project-thread-rgsoow]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm i playwright@1 && npx playwright install --with-deps chromium
+      - run: |
+          cat > t.js <<'JS'
+          const { chromium } = require('playwright');
+          (async () => {
+            const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1200, height: 1000 } });
+            const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type()==='error' && errs.push('console: '+m.text()));
+            for (const h of ['#calendar', '#home']) {
+              await p.goto('https://jwimbush-cpu.github.io/mydash/' + h); await p.waitForTimeout(5000);
+              console.log(h, JSON.stringify(await p.evaluate(() => ({
+                page: document.body.dataset.page,
+                tabs: [...document.querySelectorAll('.tabs a')].map(a => a.textContent).join(' | '),
+                buttons: document.querySelector('#calButtons')?.innerText,
+                visible: !!document.querySelector('#calButtons')?.offsetParent,
+                scripts: [...document.scripts].map(s => s.src).filter(Boolean),
+              }))));
+            }
+            const sw = await (await fetch('https://jwimbush-cpu.github.io/mydash/sw.js')).text();
+            console.log('sw', sw.split('\n')[1]);
+            console.log('errors', JSON.stringify(errs)); await b.close();
+          })();
+          JS
+          node t.js
