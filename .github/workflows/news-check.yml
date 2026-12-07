@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: mkdir -p data && node scripts/build-data.mjs data
-      - run: node .github/check/picked.js
+      - run: node .github/check/picked.js && echo FEEDB64 $(gzip -c data/feed.json | base64 -w0)
       - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
       - run: |
           (python3 -m http.server 8765 >/dev/null 2>&1 &)
