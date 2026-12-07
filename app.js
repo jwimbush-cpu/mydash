@@ -245,7 +245,7 @@ function initMap() {
     map.createPane("labels");
     Object.assign(map.getPane("labels").style, { zIndex: 650, pointerEvents: "none" });
     L.tileLayer(esri("Reference"), { maxZoom: 12, pane: "labels", className: "map-labels" }).addTo(map);
-    L.circleMarker([lat, lon], { radius: 6, color: "#38bdf8", weight: 2, fillOpacity: 0.8 }).addTo(map);
+    L.circleMarker([lat, lon], { radius: 7, color: "#fff", weight: 2.5, fillColor: "#0ea5e9", fillOpacity: 1, pane: "labels" }).addTo(map); // your spot, above the radar
   } else {
     map.setView([lat, lon], map.getZoom());
     map.eachLayer((l) => l instanceof L.CircleMarker && l.setLatLng([lat, lon]));
