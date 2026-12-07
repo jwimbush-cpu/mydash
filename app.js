@@ -297,7 +297,7 @@ function newsItem(i, key, n) {
   return `<li class="story${n === 0 ? " lead" : ""}" data-src="${esc(i.source)}">
     <div class="pic" style="--h:${hue(i.source)}">${pic ? `<img src="${esc(safeUrl(pic))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>` : ""}<span>${esc(initials(i.source))}</span></div>
     <div class="txt">
-      <div class="meta"><span class="src" style="--h:${hue(i.source)}">${esc(i.source)}</span>${i.date ? `<span>${ago(i.date)}</span>` : ""}</div>
+      <div class="meta"><span class="src" style="--h:${hue(i.source)}">${esc(i.source)}</span>${i.mine ? `<span class="mine">★ Your team</span>` : ""}${i.date ? `<span>${ago(i.date)}</span>` : ""}</div>
       <a class="ttl" href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener">${esc(i.title)}</a>
       ${sum ? `<p class="sum">${esc(sum)}</p>` : ""}
       ${key === "music" ? musicLinks(i) : ""}
@@ -307,10 +307,16 @@ function renderNews() {
   document.querySelectorAll(".news").forEach((el) => {
     const key = el.dataset.section, sec = feed?.sections?.[key];
     el.replaceChildren($("#newsTpl").content.cloneNode(true));
-    $("h2", el).textContent = sec?.title || { markets: "Market news", tech: "Tech news", world: "World news", us: "U.S. news", music: "New R&B and Hip-Hop" }[key];
+    $("h2", el).textContent = sec?.title || { nfl: "NFL news", markets: "Market news", tech: "Tech news", world: "World news", us: "U.S. news", music: "New R&B and Hip-Hop" }[key];
     const ol = $("ol", el);
     if (!sec?.items?.length) { ol.innerHTML = `<li class="muted">No headlines yet.</li>`; return; }
-    ol.innerHTML = sec.items.map((i, n) => newsItem(i, key, n)).join("");
+    let items = sec.items;
+    if (key === "nfl") { // stories about your teams (from Settings) come first
+      const picks = list(settings.sportsTeams).map((x) => x.toLowerCase()).filter((x) => x.length > 3);
+      const mine = (i) => picks.some((p) => i.title.toLowerCase().includes(p));
+      items = [...items.filter(mine).map((i) => ({ ...i, mine: true })), ...items.filter((i) => !mine(i))];
+    }
+    ol.innerHTML = items.map((i, n) => newsItem(i, key, n)).join("");
     const sources = [...new Set(sec.items.map((i) => i.source))];
     $(".src-filter", el).innerHTML = [`<button class="chip on" data-filter="">All</button>`, ...sources.map((s) => `<button class="chip" data-filter="${esc(s)}">${esc(s)}</button>`)].join("");
     $(".stamp", el).textContent = `${sources.length} sources`;
@@ -768,7 +774,7 @@ function showPage(id) {
   if (id === "radar") id = "weather"; // radar and wind now live on the Weather page
   if (!PAGES.includes(id)) id = "home"; // the all-in-one dashboard opens first
   document.body.dataset.page = id;
-  document.querySelectorAll(".pages > section").forEach((s) => s.classList.toggle("current", id === "home" || s.id === id));
+  document.querySelectorAll(".pages > section").forEach((s) => s.classList.toggle("current", id === "home" || s.id === id || s.dataset.pageOf === id));
   document.querySelectorAll(".tabs a").forEach((a) => {
     const on = a.dataset.page === id;
     a.classList.toggle("active", on);

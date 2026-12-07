@@ -207,6 +207,36 @@
         }
       ],
       "maxAgeDays": 14
+    },
+    "nfl": {
+      "title": "NFL news",
+      "maxAgeDays": 2,
+      "feeds": [
+        {
+          "name": "ESPN",
+          "url": "https://www.espn.com/espn/rss/nfl/news"
+        },
+        {
+          "name": "CBS Sports",
+          "url": "https://www.cbssports.com/rss/headlines/nfl/"
+        },
+        {
+          "name": "Yahoo Sports",
+          "url": "https://sports.yahoo.com/nfl/rss/"
+        },
+        {
+          "name": "ProFootballTalk",
+          "url": "https://www.nbcsports.com/profootballtalk.rss"
+        },
+        {
+          "name": "NFL.com",
+          "url": "https://www.nfl.com/feeds/rss/news"
+        },
+        {
+          "name": "The Athletic",
+          "url": "https://www.nytimes.com/athletic/rss/nfl/"
+        }
+      ]
     }
   },
   "_itemsPerSection": "Headlines are taken in turn from each feed, so every source gets a share."

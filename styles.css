@@ -208,36 +208,40 @@ table.gas td:last-child { text-align: right; width: 4rem; font-variant-numeric: 
 .story .src { font-weight: 700; font-size: .68rem; letter-spacing: .03em; color: #fff; background: hsl(var(--h) 65% 40%); border-radius: 999px; padding: .05rem .5rem; }
 .story .sum { display: none; }
 .src-filter { display: none; }
+.story .mine { color: var(--warn); font-weight: 700; }
 body[data-page="home"] .story:nth-child(n+7) { display: none; }
 
-body[data-page^="news-"] .pages { max-width: 1240px; }
-body[data-page^="news-"] .news { background: transparent; border: 0; box-shadow: none; padding: 0; backdrop-filter: none; }
-body[data-page^="news-"] .news .card-head h2 { font-size: 1.6rem; color: #fff; text-shadow: 0 2px 12px rgb(0 0 0 / .6); }
-body[data-page^="news-"] .news .card-head .stamp { color: rgb(255 255 255 / .8); }
-body[data-page^="news-"] .src-filter { display: flex; flex-wrap: wrap; gap: .4rem; margin: -.25rem 0 1rem; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .pages { max-width: 1240px; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .news { background: transparent; border: 0; box-shadow: none; padding: 0; backdrop-filter: none; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .news .card-head h2 { font-size: 1.6rem; color: #fff; text-shadow: 0 2px 12px rgb(0 0 0 / .6); }
+:is(body[data-page^="news-"], body[data-page="sports"]) .news .card-head .stamp { color: rgb(255 255 255 / .8); }
+:is(body[data-page^="news-"], body[data-page="sports"]) .src-filter { display: flex; flex-wrap: wrap; gap: .4rem; margin: -.25rem 0 1rem; }
 .src-filter .chip { background: rgb(15 23 42 / .6); border-color: rgb(255 255 255 / .25); cursor: pointer; font: inherit; font-size: .8rem; color: #fff; backdrop-filter: blur(6px); }
 .src-filter .chip:hover { color: #fff; border-color: #fff; }
 .src-filter .chip.on { background: #fff; border-color: #fff; color: #0b1120; font-weight: 650; }
-body[data-page^="news-"] .headlines { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
-body[data-page^="news-"] .story { flex-direction: column; gap: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+:is(body[data-page^="news-"], body[data-page="sports"]) .headlines { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story { flex-direction: column; gap: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
   background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(8px); transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
-body[data-page^="news-"] .story:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
-body[data-page^="news-"] .story .pic { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
-body[data-page^="news-"] .story .pic span { font-size: 1.6rem; }
-body[data-page^="news-"] .story .txt { padding: .75rem .9rem 1rem; display: flex; flex-direction: column; gap: .35rem; }
-body[data-page^="news-"] .story a.ttl { font-size: 1.02rem; line-height: 1.3; font-weight: 650; }
-body[data-page^="news-"] .story .sum { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.45; }
-body[data-page^="news-"] .story.lead { grid-column: 1 / -1; flex-direction: row; }
-body[data-page^="news-"] .story.lead .pic { width: 58%; aspect-ratio: 16 / 9; flex: none; }
-body[data-page^="news-"] .story.lead .txt { padding: 1.4rem 1.6rem; justify-content: center; }
-body[data-page^="news-"] .story.lead a.ttl { font-size: 1.55rem; line-height: 1.2; }
-body[data-page^="news-"] .story.lead .sum { -webkit-line-clamp: 5; font-size: .95rem; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story .pic { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story .pic span { font-size: 1.6rem; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story .txt { padding: .75rem .9rem 1rem; display: flex; flex-direction: column; gap: .35rem; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story a.ttl { font-size: 1.02rem; line-height: 1.3; font-weight: 650; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story .sum { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.45; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story.lead { grid-column: 1 / -1; flex-direction: row; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story.lead .pic { width: 58%; aspect-ratio: 16 / 9; flex: none; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story.lead .txt { padding: 1.4rem 1.6rem; justify-content: center; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story.lead a.ttl { font-size: 1.55rem; line-height: 1.2; }
+:is(body[data-page^="news-"], body[data-page="sports"]) .story.lead .sum { -webkit-line-clamp: 5; font-size: .95rem; }
 @media (max-width: 720px) {
-  body[data-page^="news-"] .story.lead { flex-direction: column; }
-  body[data-page^="news-"] .story.lead .pic { width: 100%; }
-  body[data-page^="news-"] .story.lead .txt { padding: .9rem 1rem 1.1rem; }
-  body[data-page^="news-"] .story.lead a.ttl { font-size: 1.25rem; }
+  :is(body[data-page^="news-"], body[data-page="sports"]) .story.lead { flex-direction: column; }
+  :is(body[data-page^="news-"], body[data-page="sports"]) .story.lead .pic { width: 100%; }
+  :is(body[data-page^="news-"], body[data-page="sports"]) .story.lead .txt { padding: .9rem 1rem 1.1rem; }
+  :is(body[data-page^="news-"], body[data-page="sports"]) .story.lead a.ttl { font-size: 1.25rem; }
 }
+
+/* Sports page: scores card above the NFL news cards. */
+body[data-page="sports"] #sports-news { margin-top: .5rem; }
 
 /* Markets on its own tab: quotes as tiles. */
 body[data-page="markets"] #stockList, body[data-page="markets"] #watchList { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
