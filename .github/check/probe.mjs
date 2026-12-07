@@ -1,39 +1,34 @@
-// Fourth probe: Overpass mirrors (show error text), GDELT relevance with a city+state query.
-const O = "https://jwimbush-cpu.github.io";
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const q = '[out:json][timeout:25];nwr["amenity"="fuel"](around:6000,38.8816,-77.091);out center 40;';
-const strip = (t) => t.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-const hosts = ["https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter"];
-for (const h of hosts) {
-  for (const mode of ["post", "get"]) {
-    try {
-      const opts = { headers: { origin: O, "user-agent": "Mozilla/5.0 (compatible; mydash/1.0)" }, signal: AbortSignal.timeout(40000) };
-      let url = h;
-      if (mode === "post") { opts.method = "POST"; opts.body = new URLSearchParams({ data: q }); }
-      else url = h + "?data=" + encodeURIComponent(q);
-      const r = await fetch(url, opts);
-      const t = await r.text();
-      let s = strip(t).slice(0, 260);
-      try { const j = JSON.parse(t); s = `n=${j.elements.length} ` + j.elements.slice(0, 5).map((e) => `${e.tags?.brand || e.tags?.name} @${e.lat || e.center?.lat}`).join(" | "); } catch {}
-      console.log("PROBE", h.split("/")[2], mode, r.status, "ACAO=" + r.headers.get("access-control-allow-origin"), "|", s);
-    } catch (e) { console.log("PROBE", h.split("/")[2], mode, "ERR", e.message, e.cause?.code || ""); }
-  }
-}
-const queries = ['"Arlington" "Virginia"', '"Tampa" "Florida"'];
-for (const qq of queries) {
-  for (let i = 0; i < 4; i++) {
-    await sleep(20000);
-    const u = "https://api.gdeltproject.org/api/v2/doc/doc?query=" + encodeURIComponent(qq + " sourcecountry:US sourcelang:english") + "&mode=artlist&format=json&maxrecords=75&sort=datedesc&timespan=3d";
-    try {
-      const r = await fetch(u, { headers: { origin: O } , signal: AbortSignal.timeout(40000) });
-      const t = await r.text();
-      if (r.status !== 200) { console.log("PROBE gdelt", qq, r.status); continue; }
-      const a = JSON.parse(t).articles || [];
-      const city = qq.split('"')[1];
-      const hit = a.filter((x) => x.title.includes(city));
-      console.log("PROBE gdelt", qq, "n=" + a.length, "titleHits=" + hit.length, "|", hit.slice(0, 10).map((x) => `${x.domain}: ${x.title.slice(0, 60)}`).join(" | "));
-      console.log("PROBE gdelt-domains", qq, [...new Set(a.map((x) => x.domain))].slice(0, 30).join(" "));
-      break;
-    } catch (e) { console.log("PROBE gdelt ERR", e.message); }
-  }
-}
+// Temporary real-data check of the new features (test places only: Arlington, VA, the public default).
+import { chromium } from "playwright";
+import { readFileSync } from "node:fs";
+const feed = JSON.parse(readFileSync("data/feed.json", "utf8"));
+console.log("CHECK futures", JSON.stringify((feed.futures || []).map((f) => [f.label, f.price, f.time, f.prevClose, f.yearHigh])));
+console.log("CHECK stock0", JSON.stringify(feed.stocks?.[0]));
+const nfl = (feed.sports || []).filter((g) => g.league === "NFL");
+console.log("CHECK games", nfl.length, JSON.stringify(nfl.slice(0, 2).map((g) => [g.name, g.state, g.id, g.path, g.broadcast, g.venue, g.links?.length])));
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 1200, height: 1000 }, serviceWorkers: "block", timezoneId: "America/New_York" });
+const page = await ctx.newPage();
+page.on("pageerror", (e) => console.log("CHECK PAGEERROR", e.message));
+page.on("console", (m) => m.type() === "error" && console.log("CHECK CONSOLE", m.text().slice(0, 200)));
+const txt = async (sel) => ((await page.textContent(sel).catch(() => "")) || "").replace(/\s+/g, " ").trim().slice(0, 600);
+await page.goto("http://localhost:8765/#markets", { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(4000);
+console.log("CHECK mktStatus", await txt("#mktStatus"), "| futures hidden", await page.$eval("#futuresWrap", (e) => e.hidden));
+console.log("CHECK futuresList", await txt("#futuresList"));
+await page.click("#stockList .quote");
+console.log("CHECK quoteDetail", await txt("#stockList .qdetail"));
+await page.goto("http://localhost:8765/#sports"); await page.waitForTimeout(3000);
+if (await page.$(".game[data-game]")) {
+  await page.click(".game[data-game]"); await page.waitForTimeout(4000);
+  console.log("CHECK gameDetail", await txt(".gdetail"));
+} else console.log("CHECK no games");
+await page.goto("http://localhost:8765/#gas"); await page.waitForTimeout(15000);
+console.log("CHECK gas", await txt("#stationList"));
+await page.click('#stationKind [data-kind="ev"]'); await page.waitForTimeout(6000);
+console.log("CHECK ev", await txt("#stationList"));
+const shot = await page.screenshot({ type: "jpeg", quality: 45 });
+console.log("CHECK shotlen", shot.length);
+await page.goto("http://localhost:8765/#news-local"); await page.waitForTimeout(20000);
+console.log("CHECK local", await txt("#news-local"));
+await b.close();

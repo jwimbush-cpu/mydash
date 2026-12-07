@@ -174,6 +174,10 @@ async function quoteYahoo(symbol) {
     currency: m.currency || "USD",
     time: m.regularMarketTime ? new Date(m.regularMarketTime * 1000).toISOString() : null,
     spark: closes.slice(-22),
+    // For the tap-to-open details.
+    prevClose: prev, dayHigh: m.regularMarketDayHigh ?? null, dayLow: m.regularMarketDayLow ?? null,
+    yearHigh: m.fiftyTwoWeekHigh ?? null, yearLow: m.fiftyTwoWeekLow ?? null, volume: m.regularMarketVolume ?? null,
+    exchange: m.fullExchangeName || m.exchangeName || "",
     source: "Yahoo Finance",
   };
 }
@@ -213,9 +217,16 @@ async function buildSports() {
           state: comp.status?.type?.state || ev.status?.type?.state, // pre | in | post
           detail: comp.status?.type?.shortDetail || ev.status?.type?.shortDetail || "",
           link: ev.links?.[0]?.href || "",
+          // For the tap-to-open details: the app loads the full game summary from ESPN with these.
+          id: ev.id, path: lg.path,
+          links: (ev.links || []).filter((l) => /^https:/.test(l.href || "")).slice(0, 5).map((l) => ({ text: l.text, href: l.href })),
+          broadcast: [...new Set((comp.broadcasts || []).flatMap((b) => b.names || []))].join(", "),
+          venue: comp.venue?.fullName || "",
+          headline: comp.headlines?.[0]?.shortLinkText || comp.headlines?.[0]?.description || "",
           teams: (comp.competitors || []).map((c) => ({
             name: c.team?.displayName, short: c.team?.shortDisplayName, abbr: c.team?.abbreviation,
             location: c.team?.location, logo: c.team?.logo, score: c.score, homeAway: c.homeAway, winner: !!c.winner,
+            record: c.records?.[0]?.summary || "",
           })),
         });
       }
@@ -309,6 +320,11 @@ const stocks = (await Promise.all(config.stocks.map(async (entry) => {
   return q && { ...q, label: e.label || e.symbol, index: !!e.index };
 }))).filter(Boolean);
 const btc = await quote("BTC-USD");
+// Stock index futures trade nearly around the clock, so they show where the market is heading when it's closed.
+const futures = (await Promise.all((config.futures || []).map(async (e) => {
+  const q = await quote(e.symbol);
+  return q && { ...q, label: e.label || e.symbol, index: true };
+}))).filter(Boolean);
 const [sports, quoteOfDay] = await Promise.all([buildSports(), buildQuote()]);
 const pageImages = await addPageImages(sectionEntries.flatMap(([, s]) => s.items));
 if (sectionEntries.find(([k]) => k === "music")) await addPreviews(sectionEntries.find(([k]) => k === "music")[1].items);
@@ -317,6 +333,7 @@ const out = {
   generatedAt: new Date().toISOString(),
   stocks,
   bitcoin: btc,
+  futures,
   sections: Object.fromEntries(sectionEntries),
   sports,
   quote: quoteOfDay,

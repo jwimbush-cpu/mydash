@@ -181,6 +181,22 @@ dialog label.check input { width: auto; }
 .game .team b { font-variant-numeric: tabular-nums; }
 .game .team.won { font-weight: 700; }
 .game .team.mine span { color: var(--accent); font-weight: 650; }
+.game { cursor: pointer; transition: border-color .15s ease; }
+.game:hover, .game:focus-visible { border-color: var(--accent); outline: none; }
+.game .rec { color: var(--muted); font-weight: 400; font-size: .72rem; }
+.game .gmore { font-size: .7rem; color: var(--muted); text-align: right; margin-top: .2rem; }
+.game.open { grid-column: 1 / -1; border-color: var(--accent); }
+.game.open .gmore { display: none; }
+.gdetail { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--line); cursor: default; font-size: .85rem; }
+.gdetail h4 { margin: .7rem 0 .3rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.gdetail .hl { font-weight: 600; margin: 0 0 .3rem; }
+.gdetail .meta { color: var(--muted); font-size: .78rem; }
+.gdetail .plays { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.gdetail .leaders { display: grid; gap: .25rem; }
+.gdetail .vids { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.gdetail .vids a { text-decoration: none; color: inherit; display: grid; gap: .3rem; font-size: .8rem; }
+.gdetail .vids img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
+.gdetail .music-links { margin-top: .7rem; }
 
 /* Gas */
 table.gas { width: 100%; border-collapse: collapse; margin-bottom: .8rem; }
@@ -209,6 +225,19 @@ table.gas td:last-child { text-align: right; width: 4rem; font-variant-numeric: 
 .quote.big .px { font-size: 1.5rem; }
 .quote svg { grid-column: 1 / -1; width: 100%; height: 28px; }
 .up { color: var(--up); } .down { color: var(--down); }
+.quote[data-q] { cursor: pointer; }
+.quote[data-q]:hover .sym, .quote[data-q]:focus-visible .sym { color: var(--accent); }
+.quote[data-q]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.quote .asof { white-space: nowrap; }
+.quote.open { grid-column: 1 / -1; }
+.qdetail { grid-column: 1 / -1; padding: .5rem 0 .3rem; cursor: default; }
+.qdetail .bigchart { width: 100%; height: 90px; display: block; }
+.qdetail .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .4rem .9rem; margin: .5rem 0; }
+.qdetail .facts dt { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.qdetail .facts dd { margin: 0; font-variant-numeric: tabular-nums; font-size: .88rem; }
+.mkt-status { margin: .3rem 0 0; font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: .4rem; }
+.mkt-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+.mkt-status .dot.on { background: var(--up); }
 
 /* News */
 /* News. Home: a compact list with small pictures. Own tab: a lead story, then picture cards. */
@@ -264,10 +293,12 @@ body[data-page="home"] .story:nth-child(n+7) { display: none; }
 body[data-page="sports"] #sports-news, body[data-page="markets"] #news-markets, body[data-page="homes"] #homes-news { margin-top: .5rem; }
 
 /* Markets on its own tab: quotes as tiles. */
-body[data-page="markets"] #stockList, body[data-page="markets"] #watchList { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
-body[data-page="markets"] :is(#stockList, #watchList) > .quote { border: 1px solid var(--line); border-radius: 12px; padding: .75rem .85rem; background: color-mix(in srgb, var(--card-2) 85%, transparent); }
-body[data-page="markets"] :is(#stockList, #watchList) > .quote .px { font-size: 1.15rem; }
-body[data-page="markets"] :is(#stockList, #watchList) > .quote svg { height: 44px; }
+body[data-page="markets"] :is(#stockList, #watchList, #futuresList) { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+body[data-page="markets"] :is(#stockList, #watchList, #futuresList) > .quote { border: 1px solid var(--line); border-radius: 12px; padding: .75rem .85rem; background: color-mix(in srgb, var(--card-2) 85%, transparent); }
+body[data-page="markets"] :is(#stockList, #watchList, #futuresList) > .quote .px { font-size: 1.15rem; }
+body[data-page="markets"] :is(#stockList, #watchList, #futuresList) > .quote > svg { height: 44px; }
+body[data-page="markets"] .quote.open .qdetail .bigchart { height: 110px; }
+.quote.open > svg { display: none; }
 
 /* Homes */
 .link-buttons { display: grid; gap: .5rem; }
@@ -438,3 +469,27 @@ body[data-page="homes"] #bg .fx3 { display: block; left: 0; right: 0; top: 30vh;
 @keyframes sway { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
 @keyframes eq { from { height: 12%; } to { height: 95%; } }
 @media (prefers-reduced-motion: reduce) { #bg *, .pages > section { animation: none !important; } }
+
+/* Stations near you (Gas tab) */
+.station-bar { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .6rem; }
+.station-map { height: 300px; border-radius: 10px; overflow: hidden; margin-bottom: .6rem; background: var(--card-2); }
+.stations { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.stations li { display: flex; gap: .55rem; padding: .55rem .6rem; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--card-2) 80%, transparent); }
+.stations .num { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 700; background: var(--accent); color: #fff; }
+.stations .st-name { font-weight: 650; }
+.stations .st-name small { font-weight: 400; color: var(--muted); }
+.stations .st-meta { font-size: .78rem; color: var(--muted); }
+.stations .st-price { font-size: .82rem; margin-top: .15rem; }
+.stations .music-links { margin-top: .35rem; }
+.st-pin span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font: 700 11px system-ui, sans-serif; border: 2px solid #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .4); }
+.headlines .more-local { list-style: none; grid-column: 1 / -1; padding: .4rem 0; }
+
+/* Local: a night street map with a glowing pin. */
+body[data-page="news-local"] #bg { background: radial-gradient(circle at 60% 40%, #134e4a, #042f2e 55%, #020617 100%); }
+body[data-page="news-local"] #bg .fx1 { display: block; inset: -20%; opacity: .5; transform: rotate(-12deg);
+  background: linear-gradient(rgb(94 234 212 / .25) 2px, transparent 2px) 0 0 / 120px 90px, linear-gradient(90deg, rgb(94 234 212 / .25) 2px, transparent 2px) 0 0 / 150px 120px,
+              linear-gradient(rgb(94 234 212 / .1) 1px, transparent 1px) 0 0 / 30px 30px, linear-gradient(90deg, rgb(94 234 212 / .1) 1px, transparent 1px) 0 0 / 30px 30px; }
+body[data-page="news-local"] #bg .fx2 { display: block; left: 62vw; top: 30vh; width: 34vmax; height: 34vmax; margin: -17vmax 0 0 -17vmax; border-radius: 50%;
+  background: radial-gradient(circle, rgb(45 212 191 / .45), transparent 65%); animation: pulse 4s ease-in-out infinite; }
+body[data-page="news-local"] #bg .fx3 { display: block; left: 62vw; top: 30vh; width: 26px; height: 26px; margin: -26px 0 0 -13px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+  background: #f43f5e; box-shadow: 0 0 24px rgb(244 63 94 / .7); }

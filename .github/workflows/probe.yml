@@ -1,12 +1,18 @@
-name: Temporary source probe
+name: Temporary feature check
 on:
   push:
     branches: [claude/project-thread-rgsoow]
 jobs:
-  probe:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node .github/check/probe.mjs
+      - run: node scripts/build-data.mjs data
+      - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8765 &
+          sleep 2
+          cp .github/check/probe.mjs ./check.mjs
+          node check.mjs
