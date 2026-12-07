@@ -1,8 +1,50 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0f172a"/>
-  <circle cx="176" cy="180" r="64" fill="#fbbf24"/>
-  <rect x="112" y="300" width="56" height="112" rx="14" fill="#38bdf8"/>
-  <rect x="200" y="264" width="56" height="148" rx="14" fill="#38bdf8"/>
-  <rect x="288" y="214" width="56" height="198" rx="14" fill="#22c55e"/>
-  <rect x="376" y="132" width="56" height="280" rx="14" fill="#22c55e"/>
+  <!-- MyDash app icon: an illustrated avatar (fitted cap, beard, tee) on a summer sky. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4f9fe8"/>
+      <stop offset="1" stop-color="#a9d4f7"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a2233"/>
+      <stop offset="1" stop-color="#3f1624"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <!-- clouds -->
+    <g fill="#fff" opacity=".9">
+      <circle cx="78" cy="118" r="30"/><circle cx="112" cy="104" r="38"/><circle cx="150" cy="122" r="28"/><rect x="60" y="118" width="110" height="30" rx="15"/>
+      <circle cx="420" cy="180" r="24"/><circle cx="448" cy="168" r="30"/><circle cx="478" cy="184" r="22"/><rect x="404" y="180" width="90" height="24" rx="12"/>
+    </g>
+    <!-- tee and shoulders -->
+    <path d="M60 512 C66 420 140 382 210 370 L302 370 C372 382 446 420 452 512 Z" fill="#23252b"/>
+    <path d="M210 370 C226 402 286 402 302 370 Z" fill="#15171b"/>
+    <!-- neck -->
+    <path d="M222 330 L290 330 L296 378 C276 396 236 396 216 378 Z" fill="#b07a52"/>
+    <!-- ears -->
+    <ellipse cx="160" cy="250" rx="18" ry="28" fill="#c18a60"/>
+    <ellipse cx="352" cy="250" rx="18" ry="28" fill="#c18a60"/>
+    <!-- face -->
+    <path d="M166 200 C166 150 206 128 256 128 C306 128 346 150 346 200 L346 262 C346 318 306 352 256 352 C206 352 166 318 166 262 Z" fill="#c99467"/>
+    <!-- beard -->
+    <path d="M166 236 C170 270 178 300 200 324 C220 346 240 356 256 356 C272 356 292 346 312 324 C334 300 342 270 346 236 C334 262 320 272 306 276 C292 262 272 258 256 258 C240 258 220 262 206 276 C192 272 178 262 166 236 Z" fill="#2b2726"/>
+    <!-- mouth -->
+    <path d="M232 292 C246 300 266 300 280 292 C270 306 242 306 232 292 Z" fill="#8c4f3c"/>
+    <!-- nose -->
+    <path d="M246 228 C244 246 240 256 246 262 C252 266 260 266 266 262 C272 256 268 246 266 228" fill="none" stroke="#a46d48" stroke-width="6" stroke-linecap="round"/>
+    <!-- eyes and brows -->
+    <path d="M202 238 C212 230 226 230 236 238" fill="none" stroke="#2b2726" stroke-width="8" stroke-linecap="round"/>
+    <path d="M276 238 C286 230 300 230 310 238" fill="none" stroke="#2b2726" stroke-width="8" stroke-linecap="round"/>
+    <!-- fitted cap -->
+    <path d="M150 196 C148 122 196 80 256 80 C316 80 364 122 362 196 Z" fill="url(#cap)"/>
+    <path d="M206 92 C196 130 194 166 196 196 M306 92 C316 130 318 166 316 196" fill="none" stroke="#2f0f1a" stroke-width="3" opacity=".5"/>
+    <circle cx="256" cy="82" r="8" fill="#4a1a2a"/>
+    <!-- flat brim, seen from the front -->
+    <path d="M128 192 C190 178 322 178 384 192 C380 210 340 226 256 228 C172 226 132 210 128 192 Z" fill="#33101c"/>
+    <path d="M140 196 C200 186 312 186 372 196" fill="none" stroke="#5a2233" stroke-width="3"/>
+    <!-- a simple white star on the front -->
+    <path d="M256 112 L264 132 L286 133 L269 147 L275 168 L256 156 L237 168 L243 147 L226 133 L248 132 Z" fill="#fff"/>
+  </g>
 </svg>

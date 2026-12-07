@@ -1,8 +1,8 @@
 // Service worker: makes MyDash installable and usable offline with the last saved data.
-const VERSION = "mydash-v29";
+const VERSION = "mydash-v30";
 const SHELL = [
   "./", "index.html", "styles.css", "app.js", "calendar.js", "manifest.webmanifest",
-  "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png",
+  "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png",
   "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css",
 ];
 // Data that should be fresh when online, but shown from the cache when offline.
