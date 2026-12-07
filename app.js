@@ -7,6 +7,7 @@ const DEFAULTS = {
   tempUnit: "fahrenheit",
   windUnit: "mph",
   homeMax: 450000,
+  wxPlace: null,     // the place the Weather card shows, when it isn't your app location
   // Places you can switch between on the Weather card (kept on this device).
   wxPlaces: [
     { name: "Arlington, VA", lat: 38.8816, lon: -77.091, city: "Arlington", state: "VA", country: "US" },
@@ -75,8 +76,12 @@ const wxText = (c) => (WX[c] || ["–"])[0];
 const wxIcon = (c, day = 1) => { const w = WX[c] || ["", "❔"]; return (!day && w[2]) || w[1]; };
 
 // ---------- Weather ----------
+// The Weather card can show a different place (its place buttons) without changing the app's
+// location from Settings, which the brief, alerts, gas stations and local news keep using.
+const wxPlace = () => (settings.wxPlace && settings.wxPlace.lat != null ? settings.wxPlace : settings.place);
+const wxIsHome = () => samePlace(wxPlace(), settings.place);
 async function loadWeather() {
-  const { lat, lon, name } = settings.place;
+  const { lat, lon, name } = wxPlace();
   $("#wxPlace").textContent = `· ${name}`;
   const p = new URLSearchParams({
     latitude: lat, longitude: lon, timezone: "auto", forecast_days: 7,
@@ -206,7 +211,7 @@ function nwsPeriod(date, daytime) {
   return lastNws.periods.find((p) => p.startTime.slice(0, 10) === date && p.isDaytime === daytime) || null;
 }
 async function loadNws() {
-  const { lat, lon, country } = settings.place;
+  const { lat, lon, country } = wxPlace();
   if (country && country !== "US") { lastNws = { key: "", periods: [] }; return; }
   const pt = `${lat.toFixed(4)},${lon.toFixed(4)}`, units = settings.tempUnit === "celsius" ? "si" : "us";
   try {
@@ -225,12 +230,12 @@ document.addEventListener("toggle", (e) => {
 async function loadAlerts() {
   const box = $("#wxAlerts");
   box.innerHTML = "";
-  if (settings.place.country && settings.place.country !== "US") return;
+  if (wxPlace().country && wxPlace().country !== "US") return;
   try {
-    const { lat, lon } = settings.place;
+    const { lat, lon } = wxPlace();
     const d = await getJSON(`https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`, { headers: { accept: "application/geo+json" } });
-    lastAlerts = (d.features || []).map((f) => f.properties);
-    checkAlerts();
+    // Alert notifications are only for the app's own location.
+    if (wxIsHome()) { lastAlerts = (d.features || []).map((f) => f.properties); checkAlerts(); }
     box.innerHTML = (d.features || []).slice(0, 4).map(({ properties: a }) =>
       `<details class="alert"><summary>⚠️ ${esc(a.event)} until ${a.ends || a.expires ? fmtTime(a.ends || a.expires) : "further notice"}</summary>
        <p>${esc(a.headline || "")}</p><p>${esc(a.instruction || "")}</p></details>`).join("");
@@ -240,7 +245,7 @@ async function loadAlerts() {
 // ---------- Radar (NOAA MRMS) and wind (Windy) ----------
 let map, radarLayers = [], radarFrames = [], radarIdx = 0, radarTimer = null;
 function initMap() {
-  const { lat, lon } = settings.place;
+  const { lat, lon } = wxPlace();
   if (!map) {
     map = L.map("radarMap", { zoomControl: true, attributionControl: true }).setView([lat, lon], 7);
     // Esri's plain gray canvas (light or dark to match the device) with its city and road labels in a
@@ -327,7 +332,7 @@ async function radarTimes(src = RADAR_NATIONAL) {
 let radarRun = 0;
 async function loadRadar() {
   const run = ++radarRun;
-  $("#radarNote").textContent = settings.place.country && settings.place.country !== "US"
+  $("#radarNote").textContent = wxPlace().country && wxPlace().country !== "US"
     ? "Radar covers the U.S. only. Use the Wind tab for other places." : "";
   let src = await radarSource();
   let times;
@@ -390,7 +395,7 @@ function toggleRadarPlay() {
   radarTimer = setTimeout(step, 0);
 }
 function windEmbedUrl() {
-  const { lat, lon } = settings.place;
+  const { lat, lon } = wxPlace();
   const p = new URLSearchParams({
     type: "map", location: "coordinates", lat, lon, detailLat: lat, detailLon: lon, zoom: 7,
     overlay: "wind", product: "ecmwf", level: "surface", marker: "true", message: "true",
@@ -1102,16 +1107,35 @@ document.addEventListener("click", (e) => {
 });
 
 // ---------- Morning brief (top of Home) ----------
+let briefWx = null, briefWxLoading = false;
+async function loadBriefWeather() {
+  if (briefWxLoading) return;
+  briefWxLoading = true;
+  try {
+    const { lat, lon } = settings.place;
+    const p = new URLSearchParams({ latitude: lat, longitude: lon, timezone: "auto", forecast_days: 1,
+      current: "temperature_2m,weather_code,is_day", daily: "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+      temperature_unit: settings.tempUnit });
+    briefWx = { place: settings.place, ...(await getJSON(`https://api.open-meteo.com/v1/forecast?${p}`)) };
+    renderBrief();
+  } catch { /* the brief simply skips the weather line */ }
+  finally { briefWxLoading = false; }
+}
 function renderBrief() {
   const h = new Date().getHours();
   $("#briefHello").textContent = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
   $("#briefDate").textContent = new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
   const items = [];
-  if (lastWeather) {
+  if (!wxIsHome()) {
+    if (briefWx && samePlace(briefWx.place, settings.place)) {
+      const c = briefWx.current, dl = briefWx.daily;
+      items.push(`${wxIcon(c.weather_code, c.is_day)} <b>${Math.round(c.temperature_2m)}°</b> and ${wxText(c.weather_code).toLowerCase()} in ${esc(settings.place.city || settings.place.name)}. High ${Math.round(dl.temperature_2m_max[0])}°, low ${Math.round(dl.temperature_2m_min[0])}°, ${dl.precipitation_probability_max[0] ?? 0}% chance of rain.`);
+    } else loadBriefWeather();
+  } else if (lastWeather) {
     const c = lastWeather.current, dl = lastWeather.daily;
     items.push(`${wxIcon(c.weather_code, c.is_day)} <b>${Math.round(c.temperature_2m)}°</b> and ${wxText(c.weather_code).toLowerCase()} in ${esc(settings.place.city || settings.place.name)}. High ${hiLo(dl, 0).hi}°, low ${hiLo(dl, 0).lo}°, ${dl.precipitation_probability_max[0] ?? 0}% chance of rain.`);
   }
-  const alerts = document.querySelectorAll("#wxAlerts summary");
+  const alerts = wxIsHome() ? document.querySelectorAll("#wxAlerts summary") : [];
   if (alerts.length) items.push(`⚠️ <b>${esc(alerts[0].textContent.replace("⚠️", "").trim())}</b>`);
   const st = feed?.stocks || [];
   const idx = st.filter((q) => q.index).map((q) => `${esc(q.label)} ${q.changePct >= 0 ? "▲" : "▼"} ${Math.abs(q.changePct).toFixed(1)}%`);
@@ -1202,6 +1226,7 @@ const samePlace = (a, b) => a && b && Math.abs(a.lat - b.lat) < 0.01 && Math.abs
 function wxPlaceList() {
   const list = Array.isArray(settings.wxPlaces) ? settings.wxPlaces.slice() : [];
   if (!list.some((x) => samePlace(x, settings.place))) list.unshift(settings.place);
+  if (!list.some((x) => samePlace(x, wxPlace()))) list.push(wxPlace());
   return list.slice(0, 8);
 }
 function renderWxPlaces() {
@@ -1209,25 +1234,25 @@ function renderWxPlaces() {
   if (!box) return;
   const list = wxPlaceList();
   box.innerHTML = list.map((x, i) => {
-    const on = samePlace(x, settings.place);
-    return `<span class="chip place${on ? " on" : ""}"><button type="button" data-wx-place="${i}" aria-pressed="${on}">📍 ${esc(x.name)}</button>${on || list.length < 2 ? "" : `<button type="button" class="x" data-wx-remove="${i}" aria-label="Remove ${esc(x.name)}">×</button>`}</span>`;
+    const on = samePlace(x, wxPlace()), home = samePlace(x, settings.place);
+    return `<span class="chip place${on ? " on" : ""}"><button type="button" data-wx-place="${i}" aria-pressed="${on}"${home ? ' title="Your app location (Settings)"' : ""}>${home ? "🏠" : "📍"} ${esc(x.name)}</button>${on || home || list.length < 2 ? "" : `<button type="button" class="x" data-wx-remove="${i}" aria-label="Remove ${esc(x.name)}">×</button>`}</span>`;
   }).join("") + `<button type="button" class="chip" data-wx-add>＋ Add place</button>
     <div class="wx-add" hidden><input type="search" placeholder="Search a city, e.g. Raleigh, NC" autocomplete="off" aria-label="Search a city"><ul class="results"></ul></div>`;
 }
 function applyPlace(place) {
-  settings.place = place;
+  // Only the Weather card moves; the app's location in Settings stays as it is.
+  settings.wxPlace = samePlace(place, settings.place) ? null : place;
   if (!settings.wxPlaces.some((x) => samePlace(x, place))) settings.wxPlaces.push(place);
   saveSettings();
   renderWxPlaces();
   loadWeather().then(renderBrief);
   initMap(); loadRadar();
   if (!$("#windMap").hidden) switchMap("wind");
-  if (document.body.dataset.page === "gas") loadStations();
 }
 let wxSearchTimer = null;
 document.addEventListener("click", (e) => {
   const pick = e.target.closest("[data-wx-place]");
-  if (pick) { const x = wxPlaceList()[pick.dataset.wxPlace]; if (x && !samePlace(x, settings.place)) applyPlace(x); return; }
+  if (pick) { const x = wxPlaceList()[pick.dataset.wxPlace]; if (x && !samePlace(x, wxPlace())) applyPlace(x); return; }
   const rm = e.target.closest("[data-wx-remove]");
   if (rm) {
     const x = wxPlaceList()[rm.dataset.wxRemove];
@@ -1305,6 +1330,7 @@ async function onSettingsClose() {
   const placeChanged = !!pendingPlace;
   if (pendingPlace) {
     settings.place = pendingPlace;
+    settings.wxPlace = null;
     if (!settings.wxPlaces.some((x) => samePlace(x, pendingPlace))) settings.wxPlaces.push(pendingPlace);
   }
   settings.tempUnit = $("#tempUnit").value;
