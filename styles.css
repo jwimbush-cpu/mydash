@@ -134,6 +134,8 @@ body[data-page="home"] .pages > section.home-only { display: block; grid-column:
 .quote-day cite { font-style: normal; color: var(--muted); }
 .quote-day a { margin-left: .4rem; }
 h3.sub { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 1rem 0 .2rem; font-weight: 600; }
+.wx-maps { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.wx-maps h3 { margin: 0; font-size: 1.05rem; }
 dialog h3.sub { margin: .4rem 0 0; }
 dialog label.check { display: flex; flex-direction: row; align-items: center; gap: .5rem; color: var(--text); }
 dialog label.check input { width: auto; }
@@ -260,18 +262,6 @@ body[data-page="weather"].night #bg .fx2 { left: 0; top: 0; width: 100%; height:
   background-image: radial-gradient(1.5px 1.5px at 20px 30px, #fff, transparent), radial-gradient(1px 1px at 90px 120px, #fff, transparent), radial-gradient(1.5px 1.5px at 160px 60px, #e0e7ff, transparent), radial-gradient(1px 1px at 230px 160px, #fff, transparent);
   background-size: 260px 200px; }
 body[data-page="weather"].night #bg .fx3 { opacity: .25; }
-
-/* Radar: dark scope with range rings and a rotating sweep. */
-body[data-page="radar"] #bg { background: radial-gradient(circle at 50% 55%, #052e16 0%, #021208 60%, #000 100%); }
-body[data-page="radar"] #bg .fx1 { display: block; left: 50%; top: 55%; width: 150vmax; height: 150vmax; transform: translate(-50%, -50%);
-  background: repeating-radial-gradient(circle, transparent 0 7.6vmax, rgb(74 222 128 / .22) 7.6vmax calc(7.6vmax + 1px)),
-              linear-gradient(transparent calc(50% - .5px), rgb(74 222 128 / .18) 50%, transparent calc(50% + .5px)),
-              linear-gradient(90deg, transparent calc(50% - .5px), rgb(74 222 128 / .18) 50%, transparent calc(50% + .5px)); }
-body[data-page="radar"] #bg .fx2 { display: block; left: 50%; top: 55%; width: 150vmax; height: 150vmax; border-radius: 50%; margin: -75vmax 0 0 -75vmax;
-  background: conic-gradient(from 0deg, rgb(74 222 128 / .45), rgb(74 222 128 / .08) 40deg, transparent 70deg); animation: spin 5s linear infinite; }
-body[data-page="radar"] #bg .fx3 { display: block; width: 14px; height: 14px; border-radius: 50%; left: 62%; top: 38%; background: #4ade80;
-  box-shadow: 0 0 18px 6px rgb(74 222 128 / .7), 22vw 25vh 0 -2px #4ade80, -30vw 12vh 0 -3px #4ade80; animation: blip 5s ease-out infinite; }
-
 /* Today: soft sunrise with floating calendar squares. */
 body[data-page="calendar"] #bg { background: linear-gradient(160deg, #1e3a8a 0%, #7c3aed 50%, #f472b6 100%); }
 body[data-page="calendar"] #bg .fx1 { display: block; inset: 0; opacity: .25;

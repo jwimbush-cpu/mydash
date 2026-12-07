@@ -726,8 +726,9 @@ function onSettingsClose() {
 
 
 // ---------- Pages (one per tab) ----------
-const PAGES = ["home", "calendar", "weather", "radar", "commute", "markets", "sports", "gas", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
+const PAGES = ["home", "calendar", "weather", "commute", "markets", "sports", "gas", "news-markets", "news-tech", "news-world", "news-us", "news-music", "homes"];
 function showPage(id) {
+  if (id === "radar") id = "weather"; // radar and wind now live on the Weather page
   if (!PAGES.includes(id)) id = "home"; // the all-in-one dashboard opens first
   document.body.dataset.page = id;
   document.querySelectorAll(".pages > section").forEach((s) => s.classList.toggle("current", id === "home" || s.id === id));
@@ -738,7 +739,7 @@ function showPage(id) {
     if (on) a.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   });
   window.scrollTo(0, 0);
-  if ((id === "radar" || id === "home") && map) setTimeout(() => map.invalidateSize(), 50); // the map was hidden, so re-measure it
+  if ((id === "weather" || id === "home") && map) setTimeout(() => map.invalidateSize(), 50); // the map was hidden, so re-measure it
 }
 function initPages() {
   addEventListener("hashchange", () => showPage(location.hash.slice(1)));

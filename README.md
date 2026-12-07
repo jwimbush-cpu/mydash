@@ -4,7 +4,7 @@ A personal daily dashboard that installs as an app on Windows and Android. It sh
 
 - **Weather** for a chosen city (default Arlington, VA): current conditions, wind and gusts, 24-hour and 7-day forecast, and National Weather Service alerts.
 - **Commute and traffic**: drive estimate, a live Waze traffic map, and one-tap Google Maps (live-traffic arrival time, or Metro and bus) and Waze directions between two addresses you set in Settings. The addresses stay on your device.
-- **Radar and wind maps**: animated radar for the U.S. over the last hour (NOAA MRMS) and a live wind map (Windy).
+- **Radar and wind maps** (on the Weather page): animated radar for the U.S. over the last hour (NOAA MRMS) and a live wind map (Windy).
 - **Markets**: the S&P 500 and Dow Jones indexes, VTI and QQQ with one-month sparklines, plus bitcoin.
 - **Morning brief** at the top of Home: weather, markets, commute, your next game, top headline and a quote of the day.
 - **Sports** scores for the teams you pick, a **watchlist** of your own stocks and crypto, and **gas prices** (EIA weekly averages and GasBuddy station links).
