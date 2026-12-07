@@ -29,7 +29,11 @@ jobs:
       - name: Copy app files
         run: |
           mkdir -p _site
-          cp -r index.html styles.css app.js sw.js manifest.webmanifest icons vendor _site/
+          cp -r index.html styles.css *.js manifest.webmanifest icons vendor _site/
+          # Every file the service worker caches must be deployed, or the app can't install or update.
+          for f in $(node -e 'const s=require("fs").readFileSync("sw.js","utf8");console.log(eval(s.match(/const SHELL = (\[[^\]]*\])/)[1]).filter(f=>f!=="./").join(" "))'); do
+            test -f "_site/$f" || { echo "::error::$f is listed in sw.js but was not copied to the site"; exit 1; }
+          done
       - name: Fetch stock prices and headlines
         run: node scripts/build-data.mjs _site/data
       - uses: actions/configure-pages@v5
