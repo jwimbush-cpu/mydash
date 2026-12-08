@@ -487,6 +487,8 @@ body[data-page="homes"] #bg .fx3 { display: block; left: 0; right: 0; top: 30vh;
 .stations .music-links { margin-top: .35rem; }
 .st-pin span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font: 700 11px system-ui, sans-serif; border: 2px solid #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .4); }
 .headlines .more-local { list-style: none; grid-column: 1 / -1; padding: .4rem 0; }
+.headlines .local-note { list-style: none; grid-column: 1 / -1; padding: .2rem 0 .6rem; }
+.headlines .local-note .chip { margin-left: .4rem; }
 
 /* Local: a night street map with a glowing pin. */
 body[data-page="news-local"] #bg { background: radial-gradient(circle at 60% 40%, #134e4a, #042f2e 55%, #020617 100%); }

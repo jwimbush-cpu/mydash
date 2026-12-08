@@ -24,7 +24,7 @@
   "minPictureShare": 0.6,
   "_localNews": "Local news built on the server for these public default places only. Places added in the app's Settings stay on the device, and the app looks those up itself.",
   "localNews": { "places": [
-    { "name": "Arlington, VA", "match": "Arlington|ARLnow", "query": "\"Arlington, VA\" OR \"Arlington County\" OR \"Arlington, Virginia\" OR ARLnow",
+    { "name": "Arlington, VA", "lat": 38.8816, "lon": -77.091, "match": "Arlington|ARLnow", "query": "\"Arlington, VA\" OR \"Arlington County\" OR \"Arlington, Virginia\" OR ARLnow",
       "feeds": [
         { "name": "ARLnow", "url": "https://www.arlnow.com/feed/" },
         { "name": "NBC4 Washington", "url": "https://www.nbcwashington.com/news/local/feed/", "filter": "Arlington" },
@@ -32,7 +32,7 @@
         { "name": "WTOP", "url": "https://wtop.com/virginia/feed/", "filter": "Arlington" },
         { "name": "DC News Now", "url": "https://www.dcnewsnow.com/feed/", "filter": "Arlington" }
       ] },
-    { "name": "Tampa, FL", "match": "Tampa|Hillsborough",
+    { "name": "Tampa, FL", "lat": 27.9506, "lon": -82.4572, "match": "Tampa|Hillsborough",
       "feeds": [
         { "name": "Bay News 9", "url": "https://www.baynews9.com/services/contentfeed.fl%7Ctampa%7Cnews.landing.rss", "filter": "Tampa|Hillsborough|Pinellas|Pasco|Polk|Manatee|Sarasota|Hernando|Citrus County|St\\. ?Pete|Clearwater|Brandon|Largo|Dunedin|Lakeland|Bradenton|Plant City|Riverview|Wesley Chapel|North Port|Venice|Bay Area|Florida" },
         { "name": "ABC Action News", "url": "https://www.abcactionnews.com/news/local-news.rss", "filter": "Tampa|Hillsborough|Pinellas|Pasco|Polk|Manatee|Sarasota|Hernando|Citrus County|St\\. ?Pete|Clearwater|Brandon|Largo|Dunedin|Lakeland|Bradenton|Plant City|Riverview|Wesley Chapel|North Port|Venice|Bay Area|Florida" },

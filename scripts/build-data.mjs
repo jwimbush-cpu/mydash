@@ -459,6 +459,8 @@ const out = {
   sections: Object.fromEntries(sectionEntries),
   sports,
   local,
+  // Where each built place is, so the app can offer a nearby place's news when a place of yours has none.
+  localGeo: Object.fromEntries((config.localNews?.places || []).filter((e) => e.lat != null).map((e) => [e.name, [e.lat, e.lon]])),
   pictureCoverage,
   quote: quoteOfDay,
   errors,

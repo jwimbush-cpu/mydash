@@ -499,11 +499,7 @@ function localQuery(place) {
 }
 const gdeltDate = (d) => d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T${d.slice(9, 11)}:${d.slice(11, 13)}:${d.slice(13, 15)}Z` : "";
 let gdeltLast = 0;
-async function gdeltFetch(place) {
-  const cache = JSON.parse(localStorage.getItem(LOCAL_CACHE) || "{}");
-  const hit = cache[place];
-  if (hit && Date.now() - hit.at < 30 * 60e3) return hit.items;
-  const { name, q } = localQuery(place);
+async function gdeltQuery(q) {
   const url = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&format=json&maxrecords=75&sort=datedesc&timespan=3d`;
   let res;
   for (let tries = 0; tries < 3; tries++) {
@@ -516,27 +512,75 @@ async function gdeltFetch(place) {
   }
   if (!res.ok) throw new Error(res.status === 429 ? "the news index is busy" : `HTTP ${res.status}`);
   const text = await res.text();
-  let arts = [];
-  try { arts = JSON.parse(text).articles || []; } catch { throw new Error("the news index didn't understand the place name"); }
-  const seen = new Set();
+  // When it is busy GDELT sometimes answers with an empty body or "{}" instead of an error.
+  if (!text.trim()) return [];
+  try { return JSON.parse(text).articles || []; } catch { throw new Error("the news index didn't understand the place name"); }
+}
+// GDELT is free but patchy: some hours it returns nothing for a place that had dozens of stories an
+// hour before. So an empty answer is never kept, a narrower search is followed by a broader one, and
+// the last good list (up to a day old) is shown when a new search comes back empty or fails.
+async function gdeltFetch(place, { fresh = false } = {}) {
+  const cache = JSON.parse(localStorage.getItem(LOCAL_CACHE) || "{}");
+  const hit = cache[place];
+  if (!fresh && hit?.items?.length && Date.now() - hit.at < 30 * 60e3) return { items: hit.items };
+  const { name, q } = localQuery(place);
   const re = new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
-  const items = arts.filter((a) => /^https:/.test(a.url || "")).map((a) => ({
-    title: String(a.title || "").replace(/\s+([,.:;!?])/g, "$1").replace(/\s+/g, " ").trim(),
-    link: a.url, image: /^https:/.test(a.socialimage || "") ? a.socialimage : "", source: (a.domain || "").replace(/^www\./, ""),
-    date: gdeltDate(a.seendate),
-  })).filter((i) => {
-    const k = i.title.toLowerCase().slice(0, 60);
-    if (!i.title || seen.has(k)) return false;
-    seen.add(k); return true;
-  }).map((i) => ({ ...i, inTitle: re.test(i.title) }));
+  const tidy = (arts) => {
+    const seen = new Set();
+    return arts.filter((a) => /^https:/.test(a.url || "")).map((a) => ({
+      title: String(a.title || "").replace(/\s+([,.:;!?])/g, "$1").replace(/\s+/g, " ").trim(),
+      link: a.url, image: /^https:/.test(a.socialimage || "") ? a.socialimage : "", source: (a.domain || "").replace(/^www\./, ""),
+      date: gdeltDate(a.seendate),
+    })).filter((i) => {
+      const k = i.title.toLowerCase().slice(0, 60);
+      if (!i.title || seen.has(k)) return false;
+      seen.add(k); return true;
+    }).map((i) => ({ ...i, inTitle: re.test(i.title) }));
+  };
+  let items = [], err = null;
+  try {
+    items = tidy(await gdeltQuery(q));
+    // Nothing with the state named too: try the place name alone, and keep only headlines that name it.
+    if (!items.length) items = tidy(await gdeltQuery(`"${name}" sourcecountry:US`)).filter((i) => i.inTitle);
+  } catch (e) { err = e; }
+  if (!items.length) {
+    if (hit?.items?.length && Date.now() - hit.at < 24 * 3600e3) return { items: hit.items, from: hit.at };
+    if (err) throw err;
+    return { items: [] };
+  }
   // Stories with the place in the headline first, then ones that mention it.
   const sorted = [...items.filter((i) => i.inTitle), ...items.filter((i) => !i.inTitle)].slice(0, 30);
   cache[place] = { at: Date.now(), items: sorted };
   for (const k of Object.keys(cache)) if (!newsPlaces().includes(k)) delete cache[k];
   try { localStorage.setItem(LOCAL_CACHE, JSON.stringify(cache)); } catch {}
-  return sorted;
+  return { items: sorted };
+}
+// Where a place is: from Settings or the saved weather places, else looked up once and kept.
+const NEWS_GEO = "mydash.newsgeo.v1";
+async function placeCoords(place) {
+  const known = [settings.place, settings.wxPlace, ...(settings.wxPlaces || [])].find((p) => p && p.lat != null && String(p.name).toLowerCase() === place.toLowerCase());
+  if (known) return [known.lat, known.lon];
+  const cache = JSON.parse(localStorage.getItem(NEWS_GEO) || "{}");
+  if (cache[place]) return cache[place];
+  const { city, state } = parseArea(place);
+  const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city || place.split(",")[0].trim())}&count=10&language=en&format=json`);
+  const r = (d.results || []).find((x) => !state || (x.country_code === "US" && STATES[x.admin1] === state));
+  if (!r) return null;
+  cache[place] = [r.latitude, r.longitude];
+  try { localStorage.setItem(NEWS_GEO, JSON.stringify(cache)); } catch {}
+  return cache[place];
+}
+// The closest place the server builds news for, if it is within 60 miles of this one.
+async function nearbyBuilt(place) {
+  const geo = feed?.localGeo || {};
+  const at = await placeCoords(place).catch(() => null);
+  if (!at) return null;
+  return Object.entries(geo).filter(([k]) => feed.local?.[k]?.length)
+    .map(([key, ll]) => ({ key, miles: Math.round(milesBetween({ lat: at[0], lon: at[1] }, { lat: ll[0], lon: ll[1] })) }))
+    .filter((x) => x.miles <= 60).sort((x, y) => x.miles - y.miles)[0] || null;
 }
 let localRun = 0;
+let localRetry = ""; // a place whose next search skips the 30-minute cache
 async function renderLocalNews() {
   const el = $("#news-local");
   if (!el) return;
@@ -560,12 +604,28 @@ async function renderLocalNews() {
     const norm = (x) => { const a = parseArea(x); return a.city ? `${a.city},${a.state}`.toLowerCase() : x.toLowerCase().replace(/\s+/g, ""); };
     const builtKey = Object.keys(feed?.local || {}).find((k) => norm(k) === norm(pick));
     const built = builtKey && feed.local[builtKey];
-    const items = built?.length ? built.map((i) => ({ ...i, inTitle: true })) : await gdeltFetch(pick);
-    if (run !== localRun) return;
+    let items = built?.length ? built.map((i) => ({ ...i, inTitle: true })) : null, note = "", err = null;
+    if (!items) {
+      let got = { items: [] };
+      try { got = await gdeltFetch(pick, { fresh: localRetry === pick }); } catch (e) { err = e; }
+      localRetry = "";
+      if (run !== localRun) return;
+      items = got.items;
+      if (got.from) note = `The news index didn't answer just now, so these are from ${ago(new Date(got.from).toISOString())}.`;
+      if (!items.length) {
+        const near = await nearbyBuilt(pick);
+        if (run !== localRun) return;
+        if (near) {
+          items = feed.local[near.key].map((i) => ({ ...i, inTitle: true }));
+          note = `No recent stories turned up for ${pick}${err ? ` (${err.message})` : ""}, so here is news from ${near.key}, ${near.miles} miles away.`;
+        } else if (err) throw err;
+      }
+    }
     const { name } = localQuery(pick);
-    ol.innerHTML = items.length
+    const retry = `<button class="chip" type="button" data-local-retry="${esc(pick)}">↻ Try again</button>`;
+    ol.innerHTML = (note ? `<li class="muted local-note">${esc(note)} ${built ? "" : retry}</li>` : "") + (items.length
       ? items.map((i, n) => newsItem({ ...i, mine: i.inTitle ? "" : `Mentions ${name}` }, "local", n)).join("")
-      : `<li class="muted">No stories about ${esc(pick)} in the last 3 days.</li>`;
+      : `<li class="muted">No stories about ${esc(pick)} turned up. The free news index used for places you add is patchy some hours, so it may find some in a few minutes. ${retry}</li>`);
     ol.insertAdjacentHTML("beforeend", `<li class="more-local"><a class="chip" href="https://news.google.com/search?q=${encodeURIComponent(pick)}&hl=en-US&gl=US&ceid=US:en" target="_blank" rel="noopener">More ${esc(name)} news on Google News ↗</a></li>`);
     const n = new Set(items.map((i) => i.source)).size;
     $(".stamp", el).textContent = `${n} source${n === 1 ? "" : "s"} · last 3 days`;
@@ -577,6 +637,8 @@ async function renderLocalNews() {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("#news-local [data-place]");
   if (b) { localPick = b.dataset.place; renderLocalNews(); return; }
+  const again = e.target.closest("#news-local [data-local-retry]");
+  if (again) { localRetry = again.dataset.localRetry; renderLocalNews(); return; }
   if (e.target.closest("#news-local [data-local-add]")) {
     const add = $("#news-local .local-add");
     add.hidden = !add.hidden;
@@ -587,7 +649,8 @@ document.addEventListener("click", (e) => {
   if (rm) { setNewsPlaces(newsPlaces().filter((p) => p !== rm.dataset.localRemove)); localPick = ""; renderLocalNews(); return; }
   const res = e.target.closest("#news-local .results [data-geo]");
   if (res) {
-    const name = JSON.parse(res.dataset.geo).name;
+    const geo = JSON.parse(res.dataset.geo), name = geo.name;
+    try { const c = JSON.parse(localStorage.getItem(NEWS_GEO) || "{}"); c[name] = [geo.lat, geo.lon]; localStorage.setItem(NEWS_GEO, JSON.stringify(c)); } catch {}
     const now = newsPlaces();
     if (!now.some((p) => p.toLowerCase() === name.toLowerCase())) setNewsPlaces([...now, name].slice(0, MAX_NEWS_PLACES));
     localPick = now.find((p) => p.toLowerCase() === name.toLowerCase()) || name;
