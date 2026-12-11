@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- Only this app's own scripts can run, and the page can only talk to the services listed here.
        This keeps calendar data and sign-in tokens from being sent anywhere else. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https:; media-src https:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.weather.gov https://opengeo.ncep.noaa.gov https://api.coingecko.com https://site.api.espn.com https://finnhub.io https://nominatim.openstreetmap.org https://router.project-osrm.org https://api.eia.gov https://developer.nlr.gov https://maps.mail.ru https://overpass.private.coffee https://overpass.kumi.systems https://overpass-api.de https://api.gdeltproject.org https://www.googleapis.com https://tasks.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://graph.microsoft.com https://login.microsoftonline.com; frame-src https://embed.windy.com https://embed.waze.com https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https:; media-src https:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.weather.gov https://opengeo.ncep.noaa.gov https://api.coingecko.com https://site.api.espn.com https://finnhub.io https://quote.cnbc.com https://nominatim.openstreetmap.org https://router.project-osrm.org https://api.eia.gov https://developer.nlr.gov https://maps.mail.ru https://overpass.private.coffee https://overpass.kumi.systems https://overpass-api.de https://api.gdeltproject.org https://www.googleapis.com https://tasks.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://graph.microsoft.com https://login.microsoftonline.com; frame-src https://embed.windy.com https://embed.waze.com https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MyDash</title>
   <meta name="description" content="My daily dashboard: weather, markets, news, music and homes.">
@@ -260,8 +260,8 @@
         <input id="alertMove" type="number" min="0.5" step="0.5">
       </label>
       <p class="fine">Weather alerts come from the National Weather Service for your weather city. On Android, installed apps can also check in the background about every few hours. For new Tampa listings, turn on email or app alerts for your Redfin saved search.</p>
-      <label>Finnhub API key (free, for live prices and your stock watchlist)
-        <input id="finnhubKey" type="password" placeholder="Leave blank to use prices updated every 30 minutes" autocomplete="off">
+      <label>Finnhub API key (optional backup for live stock prices)
+        <input id="finnhubKey" type="password" placeholder="Not needed: live prices work without a key" autocomplete="off">
       </label>
       <p class="fine">Settings are saved on this device only.</p>
       <div class="row end">
