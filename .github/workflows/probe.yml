@@ -7,20 +7,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          O="Origin: https://jwimbush-cpu.github.io"
-          for u in \
-            "https://cdn.cboe.com/api/global/delayed_quotes/quotes/VTI.json" \
-            "https://cdn.cboe.com/api/global/delayed_quotes/quotes/_SPX.json" \
-            "https://cdn.cboe.com/api/global/delayed_quotes/quotes/_DJI.json" \
-            "https://stooq.com/q/l/?s=vti.us&f=sd2t2ohlc&h&e=csv" \
-            "https://query1.finance.yahoo.com/v8/finance/chart/VTI?range=1d&interval=5m" \
-            "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=VTI%7C.SPX%7C.DJI&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json" \
-            "https://api.nasdaq.com/api/quote/VTI/info?assetclass=etf" ; do
-            echo "=== $u"
-            curl -s -m 15 -D - -H "$O" -A "Mozilla/5.0" "$u" -o body.txt | grep -i -E "^HTTP|access-control|content-type"
-            head -c 700 body.txt; echo
-          done
-          echo "=== tradingview"
-          curl -s -m 15 -D - -H "$O" -A "Mozilla/5.0" -H "Content-Type: text/plain" -X POST https://scanner.tradingview.com/america/scan \
-            --data '{"symbols":{"tickers":["AMEX:VTI","SP:SPX","DJ:DJI","NASDAQ:QQQ"]},"columns":["close","change","change_abs","high","low"]}' -o body.txt | grep -i -E "^HTTP|access-control"
-          head -c 800 body.txt; echo
+          curl -s -m 15 -H "Origin: https://jwimbush-cpu.github.io" "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=.SPX%7C.DJI%7C@SP.1%7C@DJ.1%7C@ND.1%7CQQQ%7CZZZXQ&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json" | python3 -c "import json,sys;d=json.load(sys.stdin)['FormattedQuoteResult']['FormattedQuote'];[print({k:q.get(k) for k in ('symbol','code','name','shortName','last','change','change_pct','high','low','previous_day_closing','last_time','volume','curmktstatus','ExtendedMktQuote')}) for q in d]"
