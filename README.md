@@ -33,7 +33,7 @@ It's a plain web app (HTML, CSS and JavaScript, no build step) that's also a Pro
 
 News sites block browsers from reading their feeds directly, so a scheduled GitHub Action (`.github/workflows/deploy.yml`) runs `scripts/build-data.mjs` every 30 minutes. It writes `data/feed.json` and publishes the site to GitHub Pages.
 
-For live stock prices instead of 30-minute updates, add a free [Finnhub](https://finnhub.io) API key in the app's Settings. It's stored only on that device.
+Stock prices update every minute while the market is open, straight from CNBC's public quote feed (no key needed). A free [Finnhub](https://finnhub.io) API key in Settings is an optional backup. It's stored only on that device.
 
 ## Setup
 

@@ -22,7 +22,7 @@ const DEFAULTS = {
   commuteFromGeo: null, // { lat, lon, label } looked up from the address
   commuteToGeo: null,
   sportsTeams: "",   // e.g. "Commanders, Wizards"
-  watchStocks: "",   // e.g. "AAPL, NVDA" (prices need a free Finnhub key)
+  watchStocks: "",   // e.g. "AAPL, NVDA" (live prices from CNBC, Finnhub key optional)
   watchCrypto: "",   // e.g. "ETH, SOL"
   eiaKey: "",        // free EIA key for gas price averages
   nlrKey: "",
@@ -429,10 +429,10 @@ async function loadFeedNow() {
     feed = feed || null;
   }
   applyLive(); // scores read straight from ESPN are newer than the scheduled feed
-  $("#feedStamp").textContent = feed ? `News and stock prices updated ${ago(feed.generatedAt)}` : "News feed not built yet. It appears after the first scheduled update.";
+  $("#feedStamp").textContent = feed ? `News updated ${ago(feed.generatedAt)}` : "News feed not built yet. It appears after the first scheduled update.";
   renderNews();
   renderLocalNews(); // on Home too, as a short list
-  renderStocks();
+  await renderStocks();
 }
 // News: a compact list on Home; on its own tab, a lead story and picture cards with a source filter.
 const hue = (t) => Math.round(([...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) * 137.508) % 360);
@@ -777,23 +777,32 @@ function marketOpen(now = new Date()) {
   const mins = Number(p.hour) * 60 + Number(p.minute);
   return !["Sat", "Sun"].includes(p.weekday) && mins >= 570 && mins < 960;
 }
-async function renderStocks() {
-  const list = $("#stockList");
-  let quotes = (feed?.stocks || []).map((q) => ({ ...q }));
-  let live = false;
-  if (settings.finnhubKey && quotes.length) {
-    // Finnhub's free plan has no index quotes, so indexes keep the 30-minute price.
-    const results = await Promise.allSettled(quotes.map((q) => q.index ? Promise.reject(new Error("index")) :
-      getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(q.symbol)}&token=${encodeURIComponent(settings.finnhubKey)}`)));
-    results.forEach((r, i) => {
-      if (r.status === "fulfilled" && r.value?.c) {
-        const v = r.value;
-        Object.assign(quotes[i], { price: v.c, change: v.d, changePct: v.dp, time: new Date(v.t * 1000).toISOString(), changeFromOpen: false,
-          dayHigh: v.h, dayLow: v.l, prevClose: v.pc, source: "Finnhub (live)" });
-        live = true;
-      }
+// Live prices come straight from CNBC's public quote feed: no key, about real time, and it allows
+// browser requests (CORS *). The scheduled feed only runs a few times a day, so it's the fallback.
+const CNBC_SYM = { "^GSPC": ".SPX", "^DJI": ".DJI", "^IXIC": ".IXIC", "^RUT": ".RUT", "ES=F": "@SP.1", "YM=F": "@DJ.1", "NQ=F": "@ND.1" };
+const cnbcSym = (s) => CNBC_SYM[s] || s.replace("-", "."); // BRK-B -> BRK.B
+const cnbcNum = (v) => { const n = parseFloat(String(v ?? "").replace(/[,%+$]/g, "")); return isNaN(n) ? undefined : n; };
+async function cnbcQuotes(symbols) {
+  const want = symbols.map(cnbcSym);
+  const d = await getJSON(`https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=${encodeURIComponent(want.join("|"))}&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json`, { timeout: 10000 });
+  const out = new Map();
+  for (const r of [].concat(d?.FormattedQuoteResult?.FormattedQuote || [])) {
+    const i = want.indexOf(r.symbol), price = cnbcNum(r.last);
+    if (i < 0 || Number(r.code) !== 0 || price == null) continue; // code 1 = unknown symbol
+    // "2026-12-11T13:17:18.847-0500": add the colon to the offset so every browser parses it.
+    const t = new Date(String(r.last_time || "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
+    out.set(symbols[i], {
+      price, change: cnbcNum(r.change) ?? 0, changePct: cnbcNum(r.change_pct) ?? 0, changeFromOpen: false,
+      dayHigh: cnbcNum(r.high), dayLow: cnbcNum(r.low), prevClose: cnbcNum(r.previous_day_closing),
+      volume: cnbcNum(r.volume), time: isNaN(t) ? new Date().toISOString() : t.toISOString(),
+      fullName: r.name || r.shortName || "", source: "CNBC (live)",
     });
   }
+  return out;
+}
+function drawStocks(live) {
+  const list = $("#stockList");
+  const quotes = feed?.stocks || [];
   list.classList.remove("loading");
   renderTiles();
   list.innerHTML = quotes.length ? quotes.map((q) => quoteHtml(q)).join("") : `<p class="muted">Stock prices appear after the first scheduled update.</p>`;
@@ -807,8 +816,34 @@ async function renderStocks() {
   $("#futuresWrap").hidden = open || !fut.length;
   $("#futuresList").innerHTML = fut.map((q) => quoteHtml(q)).join("");
   $("#mktNote").textContent = quotes.length
-    ? `${live ? "Live prices from Finnhub." : "Prices refresh about every 30 minutes (Yahoo Finance)."} Futures trade nearly around the clock, Sunday evening to Friday evening. Tap any price for details. Sparkline: last month.`
+    ? `${live ? `Live prices from ${live}, updated every minute while the market is open.` : "Live prices are unavailable right now, so these are from the last scheduled update (Yahoo Finance)."} Futures trade nearly around the clock, Sunday evening to Friday evening. Tap any price for details. Sparkline: last month.`
     : "";
+}
+async function renderStocks() {
+  drawStocks(""); // the saved prices right away, then live ones
+  const quotes = [...(feed?.stocks || []), ...(feed?.futures || [])];
+  if (!quotes.length) return;
+  let live = "";
+  const newer = (l, q) => l && (!q.time || new Date(l.time) >= new Date(q.time));
+  try {
+    const got = await cnbcQuotes(quotes.map((q) => q.symbol));
+    for (const q of quotes) { const l = got.get(q.symbol); if (newer(l, q)) { const { fullName, ...rest } = l; Object.assign(q, rest); live = "CNBC"; } }
+  } catch (e) { console.warn("Live quotes:", e.message); }
+  if (settings.finnhubKey) {
+    // Backup for stocks CNBC didn't give. Finnhub's free plan has no index or futures quotes.
+    const todo = (feed?.stocks || []).filter((q) => !q.index && q.source !== "CNBC (live)");
+    const results = await Promise.allSettled(todo.map((q) =>
+      getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(q.symbol)}&token=${encodeURIComponent(settings.finnhubKey)}`)));
+    results.forEach((r, i) => {
+      if (r.status === "fulfilled" && r.value?.c) {
+        const v = r.value;
+        Object.assign(todo[i], { price: v.c, change: v.d, changePct: v.dp, time: new Date(v.t * 1000).toISOString(), changeFromOpen: false,
+          dayHigh: v.h, dayLow: v.l, prevClose: v.pc, source: "Finnhub (live)" });
+        live = live ? live + " and Finnhub" : "Finnhub";
+      }
+    });
+  }
+  if (live) drawStocks(live);
 }
 async function loadBitcoin() {
   const box = $("#btcBox");
@@ -1029,13 +1064,19 @@ async function renderWatchlist() {
     } catch (e) { rows.push(`<p class="error">Crypto prices unavailable (${esc(e.message)}).</p>`); }
   }
   if (stocks.length) {
-    if (!settings.finnhubKey) rows.push(`<p class="muted">Add a free Finnhub key in Settings to see prices for ${esc(stocks.join(", "))}.</p>`);
-    else {
-      const res = await Promise.allSettled(stocks.map((sym) => getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(settings.finnhubKey)}`)));
-      res.forEach((r, k) => {
-        if (r.status === "fulfilled" && r.value?.c) rows.push(quoteHtml({ symbol: stocks[k], name: "Live · Finnhub", price: r.value.c, change: r.value.d, changePct: r.value.dp, time: r.value.t * 1000, dayHigh: r.value.h, dayLow: r.value.l, prevClose: r.value.pc, source: "Finnhub (live)" }));
-        else rows.push(`<p class="muted">${esc(stocks[k])}: no price from Finnhub.</p>`);
-      });
+    let got = new Map();
+    try { got = await cnbcQuotes(stocks); } catch (e) { console.warn("Live quotes:", e.message); }
+    const missing = stocks.filter((sym) => !got.has(sym));
+    const fh = new Map();
+    if (missing.length && settings.finnhubKey) {
+      const res = await Promise.allSettled(missing.map((sym) => getJSON(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${encodeURIComponent(settings.finnhubKey)}`)));
+      res.forEach((r, k) => { if (r.status === "fulfilled" && r.value?.c) fh.set(missing[k], r.value); });
+    }
+    for (const sym of stocks) {
+      const l = got.get(sym), v = fh.get(sym);
+      if (l) rows.push(quoteHtml({ symbol: sym, ...l, name: l.fullName || "Live" }));
+      else if (v) rows.push(quoteHtml({ symbol: sym, name: "Live · Finnhub", price: v.c, change: v.d, changePct: v.dp, time: v.t * 1000, dayHigh: v.h, dayLow: v.l, prevClose: v.pc, source: "Finnhub (live)" }));
+      else rows.push(`<p class="muted">${esc(sym)}: no price found. Check the symbol${settings.finnhubKey ? "" : ", or add a free Finnhub key in Settings as a backup"}.</p>`);
     }
   }
   box.innerHTML = rows.join("");
@@ -1747,6 +1788,14 @@ function initShell() {
   // Refresh every 15 minutes, and when the app comes back to the foreground after 5 minutes.
   let last = Date.now();
   setInterval(() => { if (!document.hidden) { last = Date.now(); refreshAll(); } }, 15 * 60 * 1000);
+  // Stock prices every minute while the market is open (futures every 5 minutes when it's closed).
+  let lastQuotes = Date.now();
+  setInterval(() => {
+    if (document.hidden || !feed || Date.now() - lastQuotes < (marketOpen() ? 55 : 295) * 1000) return;
+    lastQuotes = Date.now();
+    renderStocks().then(() => renderBrief?.());
+    if (marketOpen()) renderWatchlist();
+  }, 60 * 1000);
   // Live games refresh every 30 seconds on their own (see loadLiveScores).
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - last > 5 * 60 * 1000) { last = Date.now(); refreshAll(); } });
 
