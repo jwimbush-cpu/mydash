@@ -428,6 +428,7 @@ async function loadFeedNow() {
   } catch {
     feed = feed || null;
   }
+  applyLive(); // scores read straight from ESPN are newer than the scheduled feed
   $("#feedStamp").textContent = feed ? `News and stock prices updated ${ago(feed.generatedAt)}` : "News feed not built yet. It appears after the first scheduled update.";
   renderNews();
   renderLocalNews(); // on Home too, as a short list
@@ -1067,8 +1068,13 @@ function renderSports() {
     groups.push([`🏈 NFL today${live ? ` · ${live} live` : ""}`, nfl]);
   }
   if (yours.length) groups.push(["Your teams", yours]);
+  // Every other game being played right now, in any league.
+  const shown = new Set([...nfl, ...yours]);
+  const liveNow = games.filter((g) => g.state === "in" && !shown.has(g));
+  if (liveNow.length && (picks.length || nfl.length)) groups.push([`🔴 Live now · ${liveNow.length}`, liveNow]);
   if (!picks.length && !nfl.length) groups.push(["Top games", games.filter((g) => g.state === "in").concat(games.filter((g) => g.state !== "in")).slice(0, 8)]);
-  $("#sportsNote").textContent = nfl.length ? `NFL game day · ${nfl.length} game${nfl.length === 1 ? "" : "s"}` : picks.length ? `${yours.length} game${yours.length === 1 ? "" : "s"} for your teams` : "Top games";
+  const fresh = live.at && Date.now() - live.at < 5 * 60e3 ? ` · ${games.some((g) => g.state === "in") ? "live, " : ""}updated ${new Date(live.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";
+  $("#sportsNote").textContent = (nfl.length ? `NFL game day · ${nfl.length} game${nfl.length === 1 ? "" : "s"}` : picks.length ? `${yours.length} game${yours.length === 1 ? "" : "s"} for your teams` : "Top games") + fresh;
   if (!groups.length) {
     body.innerHTML = `<p class="muted">None of your teams play in the current schedule window. <a href="#" id="sportsAll">Show all games</a></p>`;
     $("#sportsAll").onclick = (e) => { e.preventDefault(); drawGames(games.slice(0, 12), picks); };
@@ -1089,9 +1095,13 @@ function openGame(li) {
   const g = gameById.get(li.dataset.game) || {};
   const box = Object.assign(document.createElement("div"), { className: "gdetail" });
   li.append(box);
+  fillGame(box, g);
+  // Games under way (or just finished) get fresh scoring plays and leaders straight from ESPN.
+  if (g.state !== "pre" && g.id && g.path) loadGameDetail(g).then((ok) => { if (ok && box.isConnected) fillGame(box, g); });
+}
+function fillGame(box, g) {
   const links = (g.links || []).map((l) => `<a class="chip" href="${esc(safeUrl(l.href))}" target="_blank" rel="noopener">${esc(l.text)}</a>`).join("");
   const facts = [g.broadcast && `📺 ${esc(g.broadcast)}`, g.venue && `🏟️ ${esc(g.venue)}`].filter(Boolean).join(" · ");
-  // Details come with the scores from the 30-minute (10 during NFL games) update.
   const d = g.detail || {};
   let more = "";
   if (d.videos?.length) more += `<h4>▶ Highlights</h4><div class="vids">${d.videos.map((v) => `<a href="${esc(safeUrl(v.href))}" target="_blank" rel="noopener">${v.thumb ? `<img src="${esc(safeUrl(v.thumb))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>` : ""}<span>${esc(v.title || "Video")}</span></a>`).join("")}</div>`;
@@ -1110,21 +1120,117 @@ document.addEventListener("keydown", (e) => {
   const li = e.target.closest?.("li.game[data-game]");
   if (li && (e.key === "Enter" || e.key === " ") && e.target === li) { e.preventDefault(); openGame(li); }
 });
+// The clock or result ("7:32 - 3rd", "Final"). Older feeds kept it in detail, which game details later replaced.
+const gameStatus = (g) => g.status ?? (typeof g.detail === "string" ? g.detail : "");
 function drawGames(games, picks) { $("#sportsBody").innerHTML = gamesHtml(games, picks); }
 const gameById = new Map();
 function gamesHtml(games, picks) {
   games.forEach((g) => g.id && gameById.set(String(g.id), g));
   return `<ul class="games">${games.map((g) => {
-    const when = g.state === "pre" ? new Date(g.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : g.detail;
+    const when = g.state === "pre" ? new Date(g.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : gameStatus(g);
     const teams = [...g.teams].sort((a) => (a.homeAway === "away" ? -1 : 1));
     return `<li class="game ${g.state}" tabindex="0" role="button" aria-expanded="false" data-game="${esc(g.id || "")}" data-path="${esc(g.path || "")}">
-      <div class="lg">${esc(g.league)}<span class="${g.state === "in" ? "live" : ""}">${esc(g.state === "in" ? "LIVE · " + g.detail : when)}</span></div>
+      <div class="lg">${esc(g.league)}<span class="${g.state === "in" ? "live" : ""}">${esc(g.state === "in" ? "LIVE · " + gameStatus(g) : when)}</span></div>
       ${teams.map((t) => `<div class="team${t.winner ? " won" : ""}${myTeam(t, picks) ? " mine" : ""}">
-        ${t.logo ? `<img src="${esc(safeUrl(t.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<span>${esc(t.name || t.abbr)}${t.record ? ` <small class="rec">${esc(t.record)}</small>` : ""}</span>
+        ${t.logo ? `<img src="${esc(safeUrl(t.logo))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}<span>${esc(t.name || t.abbr)}${g.possession && g.path?.startsWith("football") && String(g.possession) === String(t.id) ? ` <span class="poss" title="Has the ball">🏈</span>` : ""}${t.record ? ` <small class="rec">${esc(t.record)}</small>` : ""}</span>
         <b>${g.state === "pre" ? "" : esc(t.score ?? "")}</b></div>`).join("")}
+      ${g.situation ? `<div class="sit">${esc(g.situation)}</div>` : ""}
       <div class="gmore">Details ▾</div>
     </li>`;
   }).join("")}</ul>`;
+}
+
+// ---------- Live scores ----------
+// ESPN's scoreboard and game summary send CORS headers, so the app reads them directly for
+// up-to-the-minute scores. The scheduled feed (which GitHub often runs hours apart) is the fallback.
+const LEAGUES = [
+  ["NFL", "football/nfl"], ["NBA", "basketball/nba"], ["MLB", "baseball/mlb"], ["NHL", "hockey/nhl"],
+  ["WNBA", "basketball/wnba"], ["MLS", "soccer/usa.1"], ["College football", "football/college-football"],
+  ["College basketball", "basketball/mens-college-basketball"],
+].map(([label, path]) => ({ label, path }));
+const ESPN = "https://site.api.espn.com/apis/site/v2/sports/";
+const LIVE_EVERY = 30 * 1000;
+let live = { at: 0, games: new Map() }; // league label -> games, from the last direct read
+let liveTimer = null;
+function espnGame(ev, lg) {
+  const comp = ev.competitions?.[0] || {};
+  const st = comp.status || ev.status || {};
+  return {
+    league: lg.label, date: ev.date, name: ev.shortName || ev.name,
+    state: st.type?.state, status: st.type?.shortDetail || "",
+    link: ev.links?.[0]?.href || "", id: ev.id, path: lg.path,
+    links: (ev.links || []).filter((l) => /^https:/.test(l.href || "")).slice(0, 5).map((l) => ({ text: l.text, href: l.href })),
+    broadcast: [...new Set((comp.broadcasts || []).flatMap((b) => b.names || []))].join(", "),
+    venue: comp.venue?.fullName || "",
+    headline: comp.headlines?.[0]?.shortLinkText || comp.headlines?.[0]?.description || "",
+    // Down and distance, or who has the ball, while a game is on.
+    situation: st.type?.state === "in" ? comp.situation?.downDistanceText || "" : "",
+    possession: st.type?.state === "in" ? comp.situation?.possession || "" : "",
+    teams: (comp.competitors || []).map((c) => ({
+      name: c.team?.displayName, short: c.team?.shortDisplayName, abbr: c.team?.abbreviation, id: c.team?.id ?? c.id,
+      location: c.team?.location, logo: c.team?.logo, score: c.score, homeAway: c.homeAway, winner: !!c.winner,
+      record: c.records?.[0]?.summary || "",
+    })),
+  };
+}
+// Put the directly read games in place of the feed's games for those leagues, keeping the
+// feed's built details (highlights, stories) until fresher ones are loaded.
+function applyLive() {
+  if (!feed || !live.at || live.at < Date.parse(feed.generatedAt || 0)) return;
+  const old = new Map((feed.sports || []).map((g) => [String(g.id), g]));
+  const fresh = [...live.games.values()].flat().map((g) => ({ ...g, detail: g.detail || old.get(String(g.id))?.detail }));
+  feed.sports = (feed.sports || []).filter((g) => !live.games.has(g.league)).concat(fresh).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+}
+// A game is worth watching closely if it's on, or due to start within 10 minutes (or should have).
+const busy = (g) => g.state === "in" || (g.state === "pre" && Date.parse(g.date) < Date.now() + 10 * 60e3 && Date.parse(g.date) > Date.now() - 6 * 36e5);
+async function loadLiveScores(onlyBusy = false) {
+  const games = feed?.sports || [];
+  const leagues = onlyBusy ? LEAGUES.filter((lg) => games.some((g) => g.league === lg.label && busy(g))) : LEAGUES;
+  const got = await Promise.allSettled(leagues.map((lg) => getJSON(`${ESPN}${lg.path}/scoreboard`, { timeout: 10000 })
+    .then((d) => [lg.label, (d.events || []).map((ev) => espnGame(ev, lg))])));
+  const ok = got.filter((r) => r.status === "fulfilled").map((r) => r.value);
+  if (ok.length) {
+    const details = new Map([...live.games.values()].flat().filter((g) => g.detail).map((g) => [String(g.id), g.detail]));
+    for (const [label, list] of ok) live.games.set(label, list.map((g) => ({ ...g, detail: details.get(String(g.id)) })));
+    live.at = Date.now();
+    if (!feed) feed = { sports: [], generatedAt: 0 };
+    applyLive();
+    renderSports();
+    renderBrief?.();
+  }
+  scheduleLive();
+  return ok.length > 0;
+}
+// While a game is on, check again every 30 seconds (only while the app is on screen).
+function scheduleLive() {
+  clearTimeout(liveTimer);
+  if (!(feed?.sports || []).some(busy)) return;
+  liveTimer = setTimeout(() => { if (document.hidden) scheduleLive(); else loadLiveScores(true); }, LIVE_EVERY);
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && (feed?.sports || []).some(busy) && Date.now() - live.at > LIVE_EVERY) loadLiveScores(true);
+});
+// Scoring plays and leaders for one game, at most once a minute.
+const detailAt = new Map();
+async function loadGameDetail(g) {
+  if (Date.now() - (detailAt.get(g.id) || 0) < 60e3) return false;
+  detailAt.set(g.id, Date.now());
+  try {
+    const d = await getJSON(`${ESPN}${g.path}/summary?event=${encodeURIComponent(g.id)}`, { timeout: 12000 });
+    const https = (u) => (/^https:\/\//.test(u || "") ? u : "");
+    const old = g.detail || {};
+    g.detail = {
+      videos: (d.videos || []).map((v) => ({ title: v.headline || "", thumb: https(v.thumbnail), href: https(v.links?.web?.href) })).filter((v) => v.href).slice(0, 4),
+      plays: (d.scoringPlays || []).slice(-8).map((p) => ({ period: p.period?.number ?? "", clock: p.clock?.displayValue || "", team: p.team?.abbreviation || "", text: p.text || "", away: p.awayScore ?? "", home: p.homeScore ?? "" })),
+      leaders: (d.leaders || []).map((t) => ({ team: t.team?.abbreviation || "",
+        items: (t.leaders || []).slice(0, 3).filter((c) => c.leaders?.[0]).map((c) => ({ cat: c.displayName || "", name: c.leaders[0].athlete?.shortName || c.leaders[0].athlete?.displayName || "", value: c.leaders[0].displayValue || "" })) }))
+        .filter((t) => t.items.length),
+      news: (d.news?.articles || []).map((a) => ({ title: a.headline || "", href: https(a.links?.web?.href) })).filter((a) => a.href).slice(0, 3),
+    };
+    if (!g.detail.videos.length && old.videos?.length) g.detail.videos = old.videos;
+    for (const list of live.games.values()) for (const x of list) if (String(x.id) === String(g.id)) x.detail = g.detail;
+    return true;
+  } catch { return false; }
 }
 
 // ---------- Gas prices (EIA weekly averages; key saved on this device) ----------
@@ -1318,7 +1424,7 @@ function renderBrief() {
   if (typeof nextEventLine === "function") { const ev = nextEventLine(); if (ev) items.push(ev); }
   const picks = list(settings.sportsTeams).map((x) => x.toLowerCase());
   const game = picks.length && (feed?.sports || []).find((g) => g.teams.some((t) => myTeam(t, picks)) && g.state !== "post");
-  if (game) items.push(`🏟️ ${esc(game.name)}: ${esc(game.state === "in" ? "live now, " + game.detail : new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))}`);
+  if (game) items.push(`🏟️ ${esc(game.name)}: ${esc(game.state === "in" ? "live now, " + gameStatus(game) : new Date(game.date).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))}`);
   const top = feed?.sections?.us?.items?.[0] || feed?.sections?.world?.items?.[0];
   if (top) items.push(`📰 <a href="${esc(safeUrl(top.link))}" target="_blank" rel="noopener">${esc(top.title)}</a>`);
   $("#briefList").innerHTML = items.map((x) => `<li>${x}</li>`).join("") || `<li class="muted">Loading…</li>`;
@@ -1603,7 +1709,7 @@ function refreshAll() {
   $("#today").textContent = new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
   Promise.allSettled([
     loadWeather(),
-    loadFeed().then(() => { renderSports(); return loadBitcoin(); }).then(checkAlerts),
+    loadFeed().then(() => { renderSports(); return Promise.all([loadBitcoin(), loadLiveScores()]); }).then(checkAlerts),
     loadCommute(),
   ]).then(renderBrief);
   renderWatchlist();
@@ -1641,11 +1747,7 @@ function initShell() {
   // Refresh every 15 minutes, and when the app comes back to the foreground after 5 minutes.
   let last = Date.now();
   setInterval(() => { if (!document.hidden) { last = Date.now(); refreshAll(); } }, 15 * 60 * 1000);
-  // While games are live, check for new scores every 5 minutes (the server updates every 10 on NFL game days).
-  setInterval(async () => {
-    if (document.hidden || !(feed?.sports || []).some((g) => g.state === "in")) return;
-    await loadFeed(); renderSports();
-  }, 5 * 60 * 1000);
+  // Live games refresh every 30 seconds on their own (see loadLiveScores).
   document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - last > 5 * 60 * 1000) { last = Date.now(); refreshAll(); } });
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {

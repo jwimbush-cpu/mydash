@@ -201,7 +201,7 @@ async function quote(symbol) {
 }
 
 
-// ---------- Sports scores (ESPN's public scoreboard; browsers can't read it directly) ----------
+// ---------- Sports scores (ESPN's public scoreboard; the app also reads it directly for live scores) ----------
 async function buildSports() {
   const leagues = config.sports || [];
   const out = [];
@@ -215,7 +215,7 @@ async function buildSports() {
           date: ev.date,
           name: ev.shortName || ev.name,
           state: comp.status?.type?.state || ev.status?.type?.state, // pre | in | post
-          detail: comp.status?.type?.shortDetail || ev.status?.type?.shortDetail || "",
+          status: comp.status?.type?.shortDetail || ev.status?.type?.shortDetail || "",
           link: ev.links?.[0]?.href || "",
           // For the tap-to-open details: the app loads the full game summary from ESPN with these.
           id: ev.id, path: lg.path,
@@ -236,7 +236,7 @@ async function buildSports() {
   return out;
 }
 
-// ---------- Game details (ESPN's game summary; browsers can't read it, CORS) ----------
+// ---------- Game details (ESPN's game summary, so details show before a game is opened) ----------
 // For each game that has started or starts within two days: highlight videos, scoring plays,
 // leaders and stories, kept small. The app shows them when a game is tapped.
 async function addGameDetails(games) {

@@ -179,6 +179,8 @@ dialog label.check input { width: auto; }
 .game { background: color-mix(in srgb, var(--card-2) 80%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .65rem; }
 .game .lg { display: flex; justify-content: space-between; font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .3rem; }
 .game .lg .live { color: var(--down); font-weight: 700; }
+.game .sit { font-size: .75rem; color: var(--muted); margin-top: .2rem; }
+.game .poss { font-size: .75rem; }
 .game .team { display: flex; align-items: center; gap: .45rem; padding: .12rem 0; }
 .game .team img { width: 22px; height: 22px; object-fit: contain; }
 .game .team span { flex: 1; }
