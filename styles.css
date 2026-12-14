@@ -645,3 +645,5 @@ body[data-page="home"] .tab-edit { display: none; } /* edit on the tab itself */
 .src-filter .local-add input { width: min(100%, 360px); font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .45rem .6rem; }
 .src-filter .local-add .results { list-style: none; margin: .3rem 0 0; padding: 0; background: var(--card); border-radius: 10px; max-width: 360px; }
 .src-filter .local-add .results button { background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; padding: .45rem .7rem; text-align: left; width: 100%; }
+
+#startupError { margin: 8px 16px; padding: 10px 14px; border-radius: 10px; background: #fde8e8; color: #8a1c1c; font-size: 14px; }

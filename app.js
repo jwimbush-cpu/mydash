@@ -1814,16 +1814,26 @@ function initShell() {
   }
 }
 
-if (!Array.isArray(settings.wxPlaces)) settings.wxPlaces = DEFAULTS.wxPlaces.slice();
-dedupeWxPlaces();
-initShell();
-initPages();
-renderWxPlaces();
-fillTabForms();
-syncAlertPrefs();
-renderHomes();
-initMap();
-refreshAll();
+// Each start-up step runs on its own, so one bad saved setting or a failed map can't stop the
+// rest of the app from loading. Problems show at the top of the page so they can be reported.
+function startupError(step, err) {
+  console.error(`MyDash start-up step "${step}" failed:`, err);
+  let box = $("#startupError");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "startupError";
+    box.setAttribute("role", "alert");
+    document.body.prepend(box);
+  }
+  box.textContent = `Part of MyDash didn't load (${step}: ${err?.message || err}). Try Refresh. If it keeps happening, send a screenshot of this message.`;
+}
+for (const [step, fn] of [
+  ["settings", () => { if (!Array.isArray(settings.wxPlaces)) settings.wxPlaces = DEFAULTS.wxPlaces.slice(); dedupeWxPlaces(); }],
+  ["shell", initShell], ["pages", initPages], ["weather places", renderWxPlaces], ["tab forms", fillTabForms],
+  ["alerts", syncAlertPrefs], ["homes", renderHomes], ["map", initMap], ["refresh", refreshAll],
+]) {
+  try { fn(); } catch (err) { startupError(step, err); }
+}
 
 // Hide news pictures that fail to load (no inline handlers, so the page can run under a strict content security policy).
 document.addEventListener("error", (e) => { if (e.target.matches?.("img[data-hide-broken]")) e.target.remove(); }, true);

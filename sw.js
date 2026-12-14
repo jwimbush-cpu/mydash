@@ -1,5 +1,5 @@
 // Service worker: makes MyDash installable and usable offline with the last saved data.
-const VERSION = "mydash-v39";
+const VERSION = "mydash-v40";
 const SHELL = [
   "./", "index.html", "styles.css", "app.js", "calendar.js", "theme.js", "manifest.webmanifest",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png",
@@ -22,7 +22,10 @@ async function networkFirst(req, cacheKey = req, revalidate = false) {
   const cache = await caches.open(VERSION);
   try {
     // For our own files, skip the browser's HTTP cache so a new version shows up on the next open.
-    const res = await fetch(revalidate ? new Request(req.url, { cache: "no-cache", credentials: "same-origin" }) : req);
+    // On a slow or stuck connection, give up after a few seconds and use the saved copy so the app
+    // still opens (it shows the newest version next time).
+    const timeout = (await cache.match(cacheKey, { ignoreSearch: true })) ? 6000 : 30000;
+    const res = await fetch(revalidate ? new Request(req.url, { cache: "no-cache", credentials: "same-origin" }) : req, { signal: AbortSignal.timeout(timeout) });
     if (res.ok) cache.put(cacheKey, res.clone());
     return res;
   } catch (err) {
